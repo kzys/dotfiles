@@ -4,7 +4,7 @@
 import type { Hono } from "hono";
 import * as board from "./board.ts";
 import type { BoardStore } from "./board-store.ts";
-import { requestCopilot } from "../github/api.ts";
+import { requestCopilot, sharedGitHub } from "../github/api.ts";
 import type { PullCheck } from "../github/poll.ts";
 import { jsonBody, limit, only } from "../http.ts";
 
@@ -32,7 +32,7 @@ export function routePulls(routes: Hono, server: PullsServer, allowed: (headers:
   routes.post("/pulls/copilot", limit(), only(allowed), async (c) => {
     const { url } = await jsonBody(c);
     if (!isOpen(url)) return c.body(null, 404);
-    const asked = await server.board.askCopilot(url, (u) => requestCopilot(u));
+    const asked = await server.board.askCopilot(url, (u) => requestCopilot(u, sharedGitHub()));
     return c.body(null, asked ? 204 : 502);
   });
 }

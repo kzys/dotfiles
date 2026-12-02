@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.5",
+    "@octokit/rest": "22.0.1",
     "@preact/signals-core": "1.14.5",
     "esbuild": "0.25.5",
     "hono": "4.13.14",
@@ -23,5 +24,11 @@
   "devDependencies": {
     "@types/node": "22.15.30",
     "typescript": "5.8.3"
+  },
+  "overrides": {
+    "@octokit/endpoint": "11.0.5",
+    "@octokit/graphql": "9.0.5",
+    "@octokit/request": "10.0.16",
+    "json-with-bigint": "3.5.12"
   }
 }
