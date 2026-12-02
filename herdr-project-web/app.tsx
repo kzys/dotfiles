@@ -85,17 +85,39 @@ function App() {
   const filter = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    const events = new EventSource("/api/events");
-    events.onopen = () => setConnected(true);
-    events.onerror = () => setConnected(false);
-    events.onmessage = (e) => setState(JSON.parse(e.data));
-    // A server restarted on other code serves another page.
-    events.addEventListener("version", (e) => {
-      if (JSON.parse(e.data) !== VERSION) location.reload();
-    });
+    let events: EventSource | null = null;
+    const open = () => {
+      events = new EventSource("/api/events");
+      events.onopen = () => setConnected(true);
+      events.onerror = () => setConnected(false);
+      events.onmessage = (e) => setState(JSON.parse(e.data));
+      // A server restarted on other code serves another page.
+      events.addEventListener("version", (e) => {
+        if (JSON.parse(e.data) !== VERSION) location.reload();
+      });
+    };
+    const close = () => {
+      events?.close();
+      events = null;
+      setConnected(false);
+    };
+    // Chrome allows six connections to a host, and each open stream holds
+    // one, so hidden tabs let theirs go. The server sends the whole state on
+    // connect, so nothing is missed in between. A stream the browser gave
+    // up on, as after a refused reconnect, is opened again too.
+    const visibility = () => {
+      if (document.hidden) close();
+      else if (!events || events.readyState === EventSource.CLOSED) {
+        close();
+        open();
+      }
+    };
+    if (!document.hidden) open();
+    addEventListener("visibilitychange", visibility);
     const tick = setInterval(() => setNow(Date.now()), 30_000);
     return () => {
-      events.close();
+      removeEventListener("visibilitychange", visibility);
+      close();
       clearInterval(tick);
     };
   }, []);
