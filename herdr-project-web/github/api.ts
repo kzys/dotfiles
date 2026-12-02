@@ -98,7 +98,7 @@ export const sharedGitHub = (): Octokit => (shared ??= github());
 
 /** Returns what e, an error from octokit, says went wrong. Octokit wraps
  * a timeout in an error of its own, with the timeout as its cause. */
-function failure(e: any): Error {
+export function failure(e: any): Error {
   if ([e?.name, e?.cause?.name].some((n) => n === "AbortError" || n === "TimeoutError")) return new Error("GitHub took too long");
   return new Error(e?.message || String(e));
 }

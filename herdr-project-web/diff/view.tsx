@@ -5,7 +5,7 @@ import { useRef, useState } from "preact/hooks";
 import { type DiffLine, type FileDiff, type Gap, type Hunk, expandHunks, filePath, gapAt, splitRows } from "./diff.ts";
 import type { HighlightedDiff } from "./highlight.ts";
 import { type Comment, commentKey, displaced } from "../review/review.ts";
-import { CommentAt, type Review, SendReview, type Sender, SentNote, useReview, useSender } from "../review/view.tsx";
+import { CommentAt, DraftedNote, type Review, SendReview, type Sender, SentNote, useDrafter, useReview, useSender } from "../review/view.tsx";
 import { projectHref } from "../pages.ts";
 import { baseName } from "../paths.ts";
 import type { State } from "../state.ts";
@@ -311,6 +311,7 @@ export function WorktreeDiffView({ dir, project, query, state }: { dir: string; 
   const files = (fetched?.fileDiffs ?? []).map((f) => ({ ...f, hunks: expandedOf(f)?.hunks ?? f.hunks }));
   const wt = fetched && { ...fetched, fileDiffs: files };
   const sender = useSender(review, wt, state);
+  const drafter = useDrafter(review, dir);
   const expand = async (original: FileDiff, i: number, end: End) => {
     const hunks = expandedOf(original)?.hunks ?? original.hunks;
     const gap = gapAt(hunks, i);
@@ -371,6 +372,7 @@ export function WorktreeDiffView({ dir, project, query, state }: { dir: string; 
       {error && <p class="empty">Couldn't read the diff: {error}</p>}
       {lineError && <p class="empty">Couldn't read more lines: {lineError}</p>}
       {sender.sent && <SentNote key={sender.sent.at} sent={sender.sent} dismiss={sender.dismiss} state={state} />}
+      {drafter.drafted && <DraftedNote drafted={drafter.drafted} dismiss={drafter.dismiss} />}
       {!wt ? (
         !error && <p class="empty">Asking git…</p>
       ) : (
@@ -415,7 +417,7 @@ export function WorktreeDiffView({ dir, project, query, state }: { dir: string; 
               </p>
             )}
             {!files.length && !wt.error && <p class="empty file-note">No changes.</p>}
-            <SendReview review={review} sender={sender} moved={displaced(review.comments, files)} />
+            <SendReview review={review} sender={sender} moved={displaced(review.comments, files)} drafter={wt.branch ? drafter : undefined} />
           </section>
           {shown.map((f) => {
             const original = fetched!.fileDiffs[files.indexOf(f)];

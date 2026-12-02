@@ -1,10 +1,12 @@
 // The page's review of a diff or a file: comments kept in this browser
-// until they are sent, and what sends them to an agent.
+// until they are sent, and what sends them to an agent or drafts them as a
+// review of the pull request.
 
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   type Comment, type Reviewer, clearReviewer, commentKey, receiverStarted, receiverStatus, reviewMessage, reviewers, withComment,
 } from "./review.ts";
+import type { Drafted } from "./pull.ts";
 import type { State } from "../state.ts";
 import { send as post } from "../ui.tsx";
 
@@ -207,9 +209,56 @@ function AgentPicker({ sender }: { sender: Sender }) {
   );
 }
 
-/** Returns what sends every comment, and lists those whose lines changed,
+/** Drafts comments as a review of a worktree's pull request on GitHub. */
+export type Drafter = {
+  drafting: boolean;
+  // The review last drafted, until dismissed.
+  drafted: Drafted | null;
+  dismiss: () => void;
+  // Returns why it couldn't draft them, or null once it has.
+  draft: (comments: Comment[]) => Promise<string | null>;
+};
+
+/** Returns what drafts comments on the worktree dir as a review of its
+ * branch's pull request, removing them from review once drafted. */
+export function useDrafter(review: Review, dir: string): Drafter {
+  const [drafting, setDrafting] = useState(false);
+  const [drafted, setDrafted] = useState<Drafted | null>(null);
+  const draft = async (comments: Comment[]) => {
+    setDrafting(true);
+    try {
+      setDrafted(await post("POST", "/diff/review", { dir, comments }));
+      review.remove(comments);
+      return null;
+    } catch (e) {
+      return (e as Error).message;
+    } finally {
+      setDrafting(false);
+    }
+  };
+  return { drafting, drafted, dismiss: () => setDrafted(null), draft };
+}
+
+/** Returns what was drafted on GitHub, linking to it, to submit there. */
+export function DraftedNote({ drafted, dismiss }: { drafted: Drafted; dismiss: () => void }) {
+  const { url, inline, quoted } = drafted;
+  return (
+    <p class="sent-note">
+      <a href={url} target="_blank" rel="noreferrer">
+        Drafted a review
+      </a>
+      : {inline} on lines{quoted ? `, ${quoted} quoted in its body` : ""}. Submit it on GitHub.
+      <button class="copy" onClick={dismiss}>
+        dismiss
+      </button>
+    </p>
+  );
+}
+
+/** Returns what sends every comment, to an agent or, with drafter, as a
+ * draft review of the pull request, and lists those whose lines changed,
  * moved, to send as they are or drop. */
-export function SendReview({ review, sender, moved }: { review: Review; sender: Sender; moved: Comment[] }) {
+export function SendReview({ review, sender, moved, drafter }: { review: Review; sender: Sender; moved: Comment[]; drafter?: Drafter }) {
   const [error, setError] = useState<string | null>(null);
   const { target, agents } = sender;
   const count = review.comments.length;
@@ -220,9 +269,19 @@ export function SendReview({ review, sender, moved }: { review: Review; sender: 
         {count} comment{count === 1 ? "" : "s"}
       </span>
       <AgentPicker sender={sender} />
-      <button class="copy" disabled={!target || sender.sending} onClick={async () => setError(await sender.send(review.comments))}>
+      <button class="copy" disabled={!target || sender.sending || drafter?.drafting} onClick={async () => setError(await sender.send(review.comments))}>
         {target ? `send to ${target.label}` : agents.length ? "choose an agent to send to" : "no agent to send to"}
       </button>
+      {drafter && (
+        <button
+          class="copy"
+          disabled={drafter.drafting || sender.sending}
+          title="Add them to a review of the branch's pull request that only you see until you submit it on GitHub"
+          onClick={async () => setError(await drafter.draft(review.comments))}
+        >
+          {drafter.drafting ? "drafting…" : "draft on the pull request"}
+        </button>
+      )}
       {error && <span class="agent-error">Couldn't send them: {error}</span>}
       {moved.map((c) => (
         <div key={commentKey(c)} class="comment-moved">
