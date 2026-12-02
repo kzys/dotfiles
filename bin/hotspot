@@ -1,0 +1,235 @@
+#! /bin/bash
+# Run a Wi-Fi hotspot on a virtual interface while staying connected to the
+# current Wi-Fi network, so devices on the hotspot can reach this machine
+# where the upstream network isolates clients (hotels and such).
+#
+# Usage: hotspot [up|down|status]
+#
+# Needs hostapd and dnsmasq. NetworkManager can't run the access point
+# itself: it brings the virtual interface up as a station first, and iwlwifi
+# allows only one station interface.
+#
+# The card can serve only one channel at a time, so the hotspot follows the
+# channel of the current connection; run "hotspot up" again after roaming.
+# When that channel doesn't allow an access point, the connection is moved
+# to 2.4 GHz until NetworkManager restarts. Sleep is blocked while the
+# hotspot runs, since resuming leaves it dead.
+# The password is generated once and kept in ~/.local/state/hotspot/psk.
+#
+# Environment: HOTSPOT_SSID (default: hotspot-<hostname>), HOTSPOT_IFACE
+# (default: the active Wi-Fi interface).
+set -euo pipefail
+
+ap=ap0
+addr=10.42.0.1
+subnet=10.42.0.0/24
+run=/run/hotspot
+ssid=${HOTSPOT_SSID:-hotspot-$(hostname -s)}
+psk_file=${XDG_STATE_HOME:-$HOME/.local/state}/hotspot/psk
+inhibit_pid=${XDG_RUNTIME_DIR:-/tmp}/hotspot-inhibit.pid
+
+wifi_iface() {
+    if [ -n "${HOTSPOT_IFACE:-}" ]; then
+        echo "$HOTSPOT_IFACE"
+        return
+    fi
+    nmcli -t -f DEVICE,TYPE,STATE device status |
+        awk -F: '$2 == "wifi" && $3 == "connected" { print $1; exit }'
+}
+
+psk() {
+    if [ ! -s "$psk_file" ]; then
+        mkdir -p "$(dirname "$psk_file")"
+        (umask 077 && tr -dc 'a-z0-9' </dev/urandom | head -c 12 >"$psk_file")
+    fi
+    cat "$psk_file"
+}
+
+# Print this interface's MAC with the locally administered bit flipped, so
+# the virtual interface doesn't share its address, even a randomized one.
+local_mac() {
+    local mac first
+    mac=$(cat "/sys/class/net/$1/address")
+    first=$((0x${mac%%:*} ^ 0x02))
+    printf '%02x:%s\n' "$first" "${mac#*:}"
+}
+
+# Print the channel of the network this interface is connected to.
+current_channel() {
+    nmcli -t -f IN-USE,CHAN device wifi list ifname "$1" --rescan no |
+        awk -F: '$1 == "*" { print $2; exit }'
+}
+
+# Succeed if "iw phy PHY channels" output on stdin lets the card start
+# transmitting on the given frequency in MHz, as an access point must.
+freq_allows_ap() {
+    awk -v freq="$1" '
+        $1 == "*" { cur = ($2 == freq); if (cur) found = 1; if (cur && /disabled/) bad = 1; next }
+        cur && /No IR|Radar detection/ { bad = 1 }
+        END { exit !(found && !bad) }'
+}
+
+# Succeed if the card can serve an access point on the channel this
+# interface is connected on.
+current_channel_allows_ap() {
+    local freq phy
+    freq=$(nmcli -t -f IN-USE,FREQ device wifi list ifname "$1" --rescan no |
+        awk -F: '$1 == "*" { split($2, f, " "); print f[1]; exit }')
+    phy=$(iw dev "$1" info | awk '/wiphy/ { print "phy" $2 }')
+    iw phy "$phy" channels | freq_allows_ap "$freq"
+}
+
+# Succeed if the access point interface has a carrier, which it loses when
+# the card stops beaconing, such as after the machine sleeps.
+beaconing() {
+    [ "$(cat "/sys/class/net/$ap/carrier" 2>/dev/null)" = 1 ]
+}
+
+# Print a hostapd config for the given SSID, passphrase, channel and
+# two-letter country code; a code of 00 or none is left out.
+hostapd_conf() {
+    local mode=g
+    if [ "$3" -gt 14 ]; then mode=a; fi
+    case "${4:-00}" in
+        00) ;;
+        *) echo "country_code=$4" ;;
+    esac
+    cat <<EOF
+interface=$ap
+driver=nl80211
+ssid=$1
+hw_mode=$mode
+channel=$3
+ieee80211n=1
+wmm_enabled=1
+wpa=2
+wpa_key_mgmt=WPA-PSK
+rsn_pairwise=CCMP
+wpa_passphrase=$2
+EOF
+}
+
+up() {
+    local iface chan country upstream
+    for cmd in hostapd dnsmasq; do
+        if ! command -v "$cmd" >/dev/null && [ ! -x "/usr/sbin/$cmd" ]; then
+            echo "hotspot: $cmd is not installed" >&2
+            exit 1
+        fi
+    done
+    iface=$(wifi_iface)
+    if [ -z "$iface" ]; then
+        echo "hotspot: not connected to any Wi-Fi network" >&2
+        exit 1
+    fi
+    if ! current_channel_allows_ap "$iface"; then
+        # The card often keeps 5 GHz receive-only, such as after resuming,
+        # while 2.4 GHz stays usable. Move there without saving the change.
+        upstream=$(nmcli -g GENERAL.CONNECTION device show "$iface")
+        echo "hotspot: can't serve on the current channel; moving $upstream to 2.4 GHz" >&2
+        nmcli connection modify --temporary "$upstream" 802-11-wireless.band bg
+        if ! nmcli connection up "$upstream" >/dev/null; then
+            echo "hotspot: no 2.4 GHz network to move to; reconnecting as before" >&2
+            nmcli connection modify --temporary "$upstream" 802-11-wireless.band ""
+            nmcli connection up "$upstream" >/dev/null
+            exit 1
+        fi
+        if ! current_channel_allows_ap "$iface"; then
+            echo "hotspot: the card can't serve on channel $(current_channel "$iface")" >&2
+            exit 1
+        fi
+    fi
+    chan=$(current_channel "$iface")
+    # The card's own domain is listed after the global one, which is often 00.
+    country=$(iw reg get | awk '/^country/ { sub(":", "", $2); c = $2 } END { print c }')
+
+    down
+    nohup systemd-inhibit --what=sleep --who=hotspot --mode=block \
+        --why="Wi-Fi hotspot is running; sleeping breaks it" \
+        sleep infinity >/dev/null 2>&1 &
+    echo $! >"$inhibit_pid"
+    sudo mkdir -p "$run"
+    sudo iw dev "$iface" interface add "$ap" type __ap addr "$(local_mac "$iface")"
+    nmcli device set "$ap" managed no
+    hostapd_conf "$ssid" "$(psk)" "$chan" "$country" |
+        sudo sh -c 'umask 077 && cat >"$1"' sh "$run/hostapd.conf"
+    sudo /usr/sbin/hostapd -B -P "$run/hostapd.pid" "$run/hostapd.conf" >/dev/null
+    sudo ip addr add "$addr/24" dev "$ap"
+    sudo /usr/sbin/dnsmasq --conf-file=/dev/null --interface="$ap" \
+        --bind-interfaces --except-interface=lo \
+        --dhcp-range=10.42.0.10,10.42.0.100,12h \
+        --dhcp-leasefile="$run/leases" --pid-file="$run/dnsmasq.pid"
+
+    # Let hotspot clients reach the internet through this machine. Docker
+    # sets the FORWARD policy to DROP, so accept their traffic explicitly.
+    sysctl -n net.ipv4.ip_forward | sudo tee "$run/ip_forward" >/dev/null
+    sudo sysctl -q net.ipv4.ip_forward=1
+    sudo iptables -t nat -I POSTROUTING -s "$subnet" ! -o "$ap" -j MASQUERADE
+    sudo iptables -I FORWARD -i "$ap" -j ACCEPT
+    sudo iptables -I FORWARD -o "$ap" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT
+
+    sleep 2
+    if ! beaconing; then
+        echo "hotspot: hostapd started but $ap isn't up; see journalctl -t hostapd" >&2
+        exit 1
+    fi
+    status
+}
+
+down() {
+    local pid
+    # Left behind by earlier versions, which used NetworkManager.
+    nmcli connection delete hotspot >/dev/null 2>&1 || true
+    if [ -f "$inhibit_pid" ]; then
+        pid=$(cat "$inhibit_pid")
+        pkill -P "$pid" 2>/dev/null || true
+        kill "$pid" 2>/dev/null || true
+        rm -f "$inhibit_pid"
+    fi
+    for name in dnsmasq hostapd; do
+        if [ -f "$run/$name.pid" ]; then
+            pid=$(cat "$run/$name.pid")
+            sudo kill "$pid" 2>/dev/null || true
+            sudo rm -f "$run/$name.pid"
+        fi
+    done
+    if [ -f "$run/ip_forward" ]; then
+        sudo iptables -t nat -D POSTROUTING -s "$subnet" ! -o "$ap" -j MASQUERADE || true
+        sudo iptables -D FORWARD -i "$ap" -j ACCEPT || true
+        sudo iptables -D FORWARD -o "$ap" -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT || true
+        sudo sysctl -q net.ipv4.ip_forward="$(cat "$run/ip_forward")"
+        sudo rm -f "$run/ip_forward"
+    fi
+    if [ -e "/sys/class/net/$ap" ]; then
+        sudo iw dev "$ap" del
+    fi
+}
+
+status() {
+    if [ ! -f "$run/hostapd.pid" ] || [ ! -d "/proc/$(cat "$run/hostapd.pid")" ]; then
+        echo "hotspot: down"
+        return
+    fi
+    if ! beaconing; then
+        echo "hotspot: broken (hostapd runs but $ap is down); run hotspot up"
+        return
+    fi
+    echo "SSID:     $ssid"
+    echo "Password: $(psk)"
+    echo "Channel:  $(iw dev "$ap" info | awk '/channel/ { print $2; exit }')"
+    echo "Address:  $addr"
+    echo "Clients:"
+    if [ -f "$run/leases" ]; then
+        awk '{ print "  " $3 "  " $4 }' "$run/leases"
+    fi
+}
+
+case "${1:-up}" in
+    up) up ;;
+    down) down ;;
+    status) status ;;
+    *)
+        echo "usage: hotspot [up|down|status]" >&2
+        exit 2
+        ;;
+esac
