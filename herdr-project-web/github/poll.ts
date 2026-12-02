@@ -7,7 +7,7 @@ import { type NotesText, type Owner, notesTexts, projectNameIn } from "../checks
 import { isFree } from "../herdr/backend.ts";
 import type { HerdrPane } from "../checks/panes.ts";
 import { loadState, saveState } from "../statefile.ts";
-import { fetch } from "./api.ts";
+import { fetch, sharedGitHub } from "./api.ts";
 import { type Seen, events, remember, wakeMessage } from "./changes.ts";
 import { type Tree, agentPane, checkoutPanes, owner, worktrees } from "./match.ts";
 import { type PullRequest as Pull, label, pullBases, pullRequests } from "./pullrequest.ts";
@@ -55,7 +55,7 @@ export type PullCheck = {
  * the state in path. */
 export async function gather(
   herdr: PollHerdr, root: string, path: string, orgs: string[] = [],
-  fetchPrs: (orgs: string[]) => Promise<any> = (o) => fetch("gh", o),
+  fetchPrs: (orgs: string[]) => Promise<any> = (o) => fetch(sharedGitHub(), o),
 ): Promise<Snapshot> {
   const loaded = loadState(path);
   const seen = loaded && typeof loaded === "object" ? (loaded as Seen) : null;
@@ -109,7 +109,7 @@ export async function act(herdr: PollHerdr, path: string, found: PullCheck) {
  * act tells, returning what look found. */
 export async function poll(
   herdr: PollHerdr, root: string, path: string, orgs: string[] = [],
-  fetchPrs: (orgs: string[]) => Promise<any> = (o) => fetch("gh", o),
+  fetchPrs: (orgs: string[]) => Promise<any> = (o) => fetch(sharedGitHub(), o),
 ): Promise<PullCheck> {
   const found = look(await gather(herdr, root, path, orgs, fetchPrs));
   await act(herdr, path, found);
