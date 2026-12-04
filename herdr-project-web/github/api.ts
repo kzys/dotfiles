@@ -6,13 +6,16 @@ import { promisify } from "node:util";
 import { Octokit } from "@octokit/rest";
 import { day } from "../day.ts";
 
-const QUERY = `
-query($q: String!, $open: String!) {
-  open: search(query: $open, type: ISSUE, first: 50) { ...pullRequests }
-  search(query: $q, type: ISSUE, first: 50) { ...pullRequests }
-}
+// GitHub times out on 50 pull requests at once, with all this asks of each,
+// so they are read a page at a time.
+const PAGE = 20;
+// How many pull requests each search reads at most.
+const LIMIT = 50;
 
-fragment pullRequests on SearchResultItemConnection {
+const QUERY = `
+query($q: String!, $first: Int!, $after: String) {
+  search(query: $q, type: ISSUE, first: $first, after: $after) {
+    pageInfo { hasNextPage endCursor }
     nodes {
       ... on PullRequest {
         number title url state isDraft headRefName baseRefName reviewDecision mergedAt
@@ -33,6 +36,7 @@ fragment pullRequests on SearchResultItemConnection {
         } } } }
       }
     }
+  }
 }
 `;
 
@@ -121,28 +125,61 @@ async function ask(octokit: Octokit, query: string, variables: Record<string, un
   }
 }
 
+/** Returns up to LIMIT of the pull requests search q finds through
+ * octokit, PAGE at a time, as GitHub's GraphQL API returns a search,
+ * with the errors for those the token can't see, as in an organization it
+ * isn't authorized for, which are left out. A page that fails after the
+ * first ends the search with what it has read, and the failure among its
+ * errors. Pages are read by cursor, not from one snapshot, so a pull
+ * request updated meanwhile, which moves to the top, may be missed until
+ * the next search. Raises with what went wrong otherwise, or once signal
+ * aborts before the first page. */
+async function search(octokit: Octokit, q: string, signal: AbortSignal): Promise<{ nodes: unknown[]; errors: unknown[] }> {
+  const nodes: unknown[] = [];
+  const errors: unknown[] = [];
+  let after: string | null = null;
+  while (nodes.length < LIMIT) {
+    let data: any;
+    try {
+      data = await octokit.graphql(QUERY, { q, first: Math.min(PAGE, LIMIT - nodes.length), after, request: { signal } });
+    } catch (e: any) {
+      if (!(e?.name === "GraphqlResponseError" && e.data && e.errors?.every((x: any) => x?.type === "FORBIDDEN"))) {
+        if (after === null) throw failure(e);
+        errors.push({ message: failure(e).message });
+        break;
+      }
+      data = e.data;
+      errors.push(...e.errors);
+    }
+    const found = answered(data, "search").search;
+    nodes.push(...(found?.nodes ?? []));
+    if (!found?.pageInfo?.hasNextPage || !found.pageInfo.endCursor) break;
+    after = found.pageInfo.endCursor;
+  }
+  return { nodes, errors };
+}
+
 /** Returns two searches for the user's pull requests updated in the last
  * days days in any of orgs, or anywhere without orgs, each most recently
  * updated first, as GitHub's GraphQL API returns them, under data: open,
  * the open ones, and search, all of them, including merged and closed
  * ones, which may push the open ones out. Those the token can't see, as in
  * an organization it isn't authorized for, are left out, with the errors
- * that say so. Raises with what went wrong otherwise, as when GitHub
- * takes longer than timeout milliseconds. */
+ * that say so, each once, however many pages repeat it; so are any after
+ * a later page fails, as search says. Raises with what went wrong
+ * otherwise, as when GitHub takes longer than timeout milliseconds in
+ * all, and then stops the other search. */
 export async function fetch(octokit: Octokit, orgs: string[] = [], days = 14, timeout = 120_000): Promise<any> {
   const since = new Date(Date.now() - days * 86400_000);
-  let data: unknown;
-  try {
-    data = await octokit.graphql(QUERY, {
-      q: searchQuery(since, orgs), open: searchQuery(since, orgs, true), request: { signal: AbortSignal.timeout(timeout) },
-    });
-  } catch (e: any) {
-    if (e?.name === "GraphqlResponseError" && e.data && e.errors?.every((x: any) => x?.type === "FORBIDDEN")) {
-      return { data: e.data, errors: e.errors };
-    }
-    throw failure(e);
-  }
-  return { data: answered(data, "open", "search") };
+  const failed = new AbortController();
+  const signal = AbortSignal.any([AbortSignal.timeout(timeout), failed.signal]);
+  const searching = (q: string) => search(octokit, q, signal).catch((e) => {
+    failed.abort(e);
+    throw e;
+  });
+  const [open, all] = await Promise.all([searching(searchQuery(since, orgs, true)), searching(searchQuery(since, orgs))]);
+  const errors = [...new Map([...open.errors, ...all.errors].map((e) => [JSON.stringify(e), e])).values()];
+  return { data: { open: { nodes: open.nodes }, search: { nodes: all.nodes } }, ...(errors.length ? { errors } : {}) };
 }
 
 /** Asks Copilot through octokit to review the pull request at url, as gh

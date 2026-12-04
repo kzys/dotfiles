@@ -30,28 +30,28 @@ function fakeGitHub(reply: (body: any) => [number, object | string], token = asy
 test("searches with gh's token, asking for it again once GitHub refuses it", async () => {
   const tokens = ["old", "new"];
   let status = 401;
-  const found = { open: { nodes: [] }, search: { nodes: [] } };
-  const { octokit, requests } = fakeGitHub(() => [status, status === 401 ? { message: "Bad credentials" } : { data: found }], async () => tokens.shift()!);
+  const { octokit, requests } = fakeGitHub(() => [status, status === 401 ? { message: "Bad credentials" } : { data: { search: { nodes: [] } } }], async () => tokens.shift()!);
   await assert.rejects(fetch(octokit), { message: /Bad credentials/ });
   status = 200;
-  assert.deepEqual(await fetch(octokit, ["a"]), { data: found });
+  assert.deepEqual(await fetch(octokit, ["a"]), { data: { open: { nodes: [] }, search: { nodes: [] } } });
   assert.deepEqual(requests.map((r) => [r.url, r.headers.authorization]), [
-    ["https://api.github.com/graphql", "token old"], ["https://api.github.com/graphql", "token new"],
+    ["https://api.github.com/graphql", "token old"], ["https://api.github.com/graphql", "token old"],
+    ["https://api.github.com/graphql", "token new"], ["https://api.github.com/graphql", "token new"],
   ]);
-  assert.match(requests[1].body.variables.open, /^is:pr author:@me archived:false is:open org:a /);
+  assert.deepEqual(requests.slice(2).map((r) => r.body.variables.q.match(/^is:pr author:@me archived:false (is:open )?org:a /)?.[1] ?? "").sort(),
+                   ["", "is:open "]);
 });
 
 test("reads gh's token again once it has had it for a while", async () => {
   let clock = 0;
   let reads = 0;
-  const found = { open: { nodes: [] }, search: { nodes: [] } };
-  const { octokit, requests } = fakeGitHub(() => [200, { data: found }], async () => `t${++reads}`, () => clock);
+  const { octokit, requests } = fakeGitHub(() => [200, { data: { search: { nodes: [] } } }], async () => `t${++reads}`, () => clock);
   await fetch(octokit);
   clock = 60_000;
   await fetch(octokit);
   clock = 6 * 60_000;
   await fetch(octokit);
-  assert.deepEqual(requests.map((r) => r.headers.authorization), ["token t1", "token t1", "token t2"]);
+  assert.deepEqual(requests.map((r) => r.headers.authorization), ["t1", "t1", "t1", "t1", "t2", "t2"].map((t) => `token ${t}`));
 });
 
 test("shows why GitHub failed", async () => {
@@ -86,9 +86,49 @@ test("asks Copilot to review", async () => {
 });
 
 test("keeps what it could read when the rest is forbidden", async () => {
-  const data = { open: { nodes: [null] }, search: { nodes: [null, prNode(1, "a")] } };
-  const answer = (errors: object[]) => fakeGitHub(() => [200, { data, errors }]).octokit;
+  const answer = (errors: object[]) => fakeGitHub((body) =>
+    [200, { data: { search: { nodes: body.variables.q.includes("is:open") ? [null] : [null, prNode(1, "a")] } }, errors }]).octokit;
   const prs = pullRequests(await fetch(answer([{ type: "FORBIDDEN", message: "SAML" }, { type: "FORBIDDEN", message: "SAML" }])));
   assert.deepEqual(prs.map((p) => p.number), [1]);
   await assert.rejects(fetch(answer([{ type: "FORBIDDEN", message: "SAML" }, { type: "INTERNAL", message: "broke" }])), { message: /broke/ });
+});
+
+test("reads each search a page at a time, up to 50 pull requests", async () => {
+  const page = (after: string | null, first: number, more: boolean) =>
+    ({ search: { pageInfo: { hasNextPage: more, endCursor: more ? `${after ?? ""}+` : null }, nodes: Array(first).fill(null) } });
+  const { octokit, requests } = fakeGitHub(({ variables: { q, first, after } }) =>
+    [200, { data: page(after, first, !q.includes("is:open") || after === null) }]);
+  const found = await fetch(octokit);
+  assert.deepEqual([found.data.open.nodes.length, found.data.search.nodes.length], [40, 50]);
+  const asked = (open: boolean) =>
+    requests.filter((r) => r.body.variables.q.includes("is:open") === open).map((r) => [r.body.variables.first, r.body.variables.after]);
+  assert.deepEqual(asked(true), [[20, null], [20, "+"]]);
+  assert.deepEqual(asked(false), [[20, null], [20, "+"], [10, "++"]]);
+});
+
+test("keeps the pages it read when a later one fails, and each error once", async () => {
+  const saml = { type: "FORBIDDEN", message: "SAML" };
+  const { octokit } = fakeGitHub(({ variables: { q, after } }) => {
+    if (q.includes("is:open")) return [200, { data: { search: { pageInfo: { hasNextPage: !after, endCursor: "c" }, nodes: [prNode(1, "a")] } }, errors: [saml] }];
+    if (!after) return [200, { data: { search: { pageInfo: { hasNextPage: true, endCursor: "c" }, nodes: [prNode(2, "a")] } } }];
+    return [504, { message: "Gateway Timeout" }];
+  });
+  const found = await fetch(octokit);
+  assert.deepEqual([found.data.open.nodes.length, found.data.search.nodes.length], [2, 1]);
+  assert.deepEqual(found.errors.map((e: any) => e.message), ["SAML", "Gateway Timeout"]);
+});
+
+test("stops the other search once one fails", async () => {
+  const asked: string[] = [];
+  const fetchSome = async (_url: string, init: RequestInit) => {
+    const { variables: { q } } = JSON.parse(String(init.body));
+    asked.push(q.includes("is:open") ? "open" : "all");
+    if (q.includes("is:open")) return Response.json({ message: "Bad Gateway" }, { status: 502 });
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    init.signal!.throwIfAborted();
+    return Response.json({ data: { search: { pageInfo: { hasNextPage: true, endCursor: "c" }, nodes: [null] } } });
+  };
+  await assert.rejects(fetch(github(async () => "t", { request: { fetch: fetchSome } })), { message: /Bad Gateway/ });
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  assert.deepEqual(asked, ["open", "all"]);
 });
