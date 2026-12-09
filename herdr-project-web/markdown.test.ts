@@ -21,6 +21,13 @@ test("shows front matter as code", () => {
   assert.equal(renderMarkdown("---\n---\nText\n"), "<pre><code></code></pre>\n<p>Text</p>\n");
 });
 
+test("keeps a mermaid block's text to draw", () => {
+  const [diagram, code] = markdownTree("```mermaid\ngraph TD\n  A-->B\n```\n\n```\nx\n```\n");
+  assert.equal(diagram.diagram, "graph TD\n  A-->B\n");
+  assert.deepEqual(diagram.at, { line: 1, code: "```mermaid\ngraph TD\n  A-->B\n```" });
+  assert.equal(code.diagram, undefined);
+});
+
 test("reads a line without its markup", () => {
   assert.equal(plainInline("Run `make` on **CI** via [it](https://x)"), "Run make on CI via it");
 });

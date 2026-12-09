@@ -33,13 +33,15 @@ export const renderMarkdown = (text: string): string => md.render(fencedFrontMat
 
 /** An element of rendered Markdown. html is what it holds if it holds no
  * elements of its own, and at is where it comes from if it can take a
- * comment: its first line, from 1, and its source. */
+ * comment: its first line, from 1, and its source. A code block fenced as
+ * mermaid has its text as diagram, for the page to draw. */
 export type MarkdownNode = {
   tag: string;
   attrs: Record<string, string | number>;
   html: string | null;
   nodes: MarkdownNode[];
   at: { line: number; code: string } | null;
+  diagram?: string;
 };
 
 /** Returns front matter, whose source with its lines of --- is at, with its
@@ -104,6 +106,7 @@ export function markdownTree(text: string): MarkdownNode[] {
           ? { line: t.map[0] + 1, code: source.slice(t.map[0], t.map[1]).join("\n").trimEnd() }
           : null,
       };
+      if (t.type === "fence" && t.info.trim() === "mermaid") node.diagram = t.content;
       parent.nodes.push(node);
       if (t.nesting === 1) open.push(node);
     }

@@ -17,6 +17,7 @@
     "esbuild": "0.25.5",
     "hono": "4.13.14",
     "markdown-it": "15.0.2",
+    "mermaid": "12.4.1",
     "preact": "11.0.1",
     "shiki": "4.5.0",
     "yaml": "2.9.1"
