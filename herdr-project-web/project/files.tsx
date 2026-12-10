@@ -2,7 +2,7 @@
 // comments for agents as a diff's lines do, anything else as plain text.
 
 import { h } from "preact";
-import { useEffect, useMemo, useRef } from "preact/hooks";
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { CommentAt, type Review, SendReview, type Sender, SentNote, useReview, useSender } from "../review/view.tsx";
 import { type MarkdownNode, commentable, markdownTree } from "../markdown.ts";
 import { projectHref } from "../pages.ts";
@@ -29,10 +29,49 @@ function useFile(dir: string, name: string, at: number | null) {
   return fetched;
 }
 
+let diagrams = 0;
+
+/** Returns the Mermaid diagram that text describes, drawn by Mermaid, which
+ * is loaded only for a page that has one, or text as code if it can't be
+ * drawn. */
+function Diagram({ text }: { text: string }) {
+  const [drawn, setDrawn] = useState<{ svg?: string; error?: string } | null>(null);
+  useEffect(() => {
+    let current = true;
+    (async () => {
+      const { default: mermaid } = await import("mermaid");
+      // strict keeps the diagram's text as text and drops its click handlers.
+      // suppressErrorRendering keeps Mermaid from leaving its own error
+      // diagram on the page when one fails to parse.
+      const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        suppressErrorRendering: true,
+        theme: dark ? "dark" : "default",
+      });
+      const { svg } = await mermaid.render(`diagram-${++diagrams}`, text);
+      if (current) setDrawn({ svg });
+    })().catch((e: unknown) => current && setDrawn({ error: String(e) }));
+    return () => {
+      current = false;
+    };
+  }, [text]);
+  if (drawn?.svg) return <div class="diagram" dangerouslySetInnerHTML={{ __html: drawn.svg }} />;
+  return (
+    <>
+      {drawn?.error && <p class="empty">Couldn't draw this diagram: {drawn.error}</p>}
+      <pre>
+        <code>{text}</code>
+      </pre>
+    </>
+  );
+}
+
 /** Returns node and what it holds, each block that can take a comment with
  * its first line's number, which starts one when clicked, and its comment. */
 function MarkdownBlock({ node, path, review, sender }: { node: MarkdownNode; path: string; review: Review; sender: Sender }) {
-  const element = h(
+  const element = node.diagram !== undefined ? <Diagram text={node.diagram} /> : h(
     node.tag,
     { ...node.attrs, ...(node.html === null ? {} : { dangerouslySetInnerHTML: { __html: node.html } }) },
     node.html === null && node.nodes.length

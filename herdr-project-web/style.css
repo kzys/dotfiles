@@ -538,6 +538,8 @@ code { font-family: var(--mono); font-size: var(--normal); }
 .markdown code { padding: 0 var(--space-2); background: var(--well); }
 .markdown pre { padding: var(--space-3) var(--space-4); background: var(--well); overflow-x: auto; }
 .markdown pre code { padding: 0; background: none; }
+.markdown .diagram { overflow-x: auto; }
+.markdown .diagram svg { display: block; margin-inline: auto; }
 .markdown blockquote { margin-inline: 0; padding-left: var(--space-4); border-left: 3px solid var(--panel-edge); color: var(--muted); }
 .markdown a, .learn-topic h3 a { border-bottom: 1px solid var(--faint); }
 .markdown a:hover, .learn-topic h3 a:hover { border-color: var(--accent); }

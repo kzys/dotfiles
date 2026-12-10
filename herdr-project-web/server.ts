@@ -80,6 +80,8 @@ const bundle = await build({
   entryPoints: [join(here, "app.tsx")],
   outdir,
   bundle: true,
+  // Mermaid, which only a page with a diagram loads, goes in chunks of its own.
+  splitting: true,
   format: "esm",
   minify: true,
   write: false,
