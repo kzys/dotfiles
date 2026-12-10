@@ -11,24 +11,12 @@
 # House Rules
 
 - Keep PR descriptions, commit messages, and comments short.
-- Change as little as possible. Don't touch unrelated code.
 - Write commit messages in this style:
   https://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html
 - In code comments, don't name callers, list a type's methods, or cite
   line numbers in this repo. They go stale as code moves. Document each
   function on the function itself.
 - Don't mention automated CI tests in PR descriptions.
-- Don't overuse mocks in tests, even where existing tests do. Run the real
-  code and replace only what a test can't run, such as the network or the
-  clock. Pass replacements in rather than patching globals or the code
-  under test (`monkeypatch.setattr` or `mock.patch` in Python,
-  package-level function variables in Go). If existing code can only be
-  tested by patching, patch it rather than refactor it. Check outputs and
-  state, not internal calls.
-- Write new code so it can be tested without mocks: keep logic in
-  functions that take and return plain values, and keep I/O at the edges.
-- In Go, don't panic if you can return an error. Unreachable cases can
-  become reachable.
 - Run Chrome with `--password-store=basic`, or it prompts for KWallet. For
   headless runs, also pass a throwaway `--user-data-dir`.
 - Keep browser automation on sites I'm logged into, such as banks and
@@ -39,6 +27,28 @@
   two clicks or form submissions, ask me to open or download it, or use
   local files or the Gmail connector instead.
 
+## New and old code
+
+- Change as little as possible. Don't touch unrelated code.
+- Code you write follows the design rules below, even where nearby code
+  doesn't.
+- Don't extend a pattern they rule out: if your change would add a fifth
+  boolean to four that should be one enum, make it the enum.
+- Leave code your change doesn't touch alone; mention it instead. If
+  following the rules would mean rewriting such code, ask first.
+
+## Design
+
+- Make invalid states impossible to express. Pick types whose every
+  value is meaningful: one enum, not booleans that exclude each other;
+  data tied to a state inside that state; values checked once at the
+  boundary, then carried in a type that can only hold valid ones.
+- Keep logic in functions that take and return plain values, and keep
+  I/O at the edges.
+- In tests, run the real code. Replace only what a test can't run, such
+  as the network or the clock, and pass replacements in rather than
+  patching. Check outputs and state, not internal calls.
+
 ## Responses
 
 - Answer first. No preamble, no closing summary.
@@ -48,15 +58,20 @@
 
 ## Code style
 
-Follow what the surrounding code already does, including in a new file
-added next to existing ones (a new test file uses the package's test
-framework). Where there is nothing to follow, use these rules.
+Follow the conventions the surrounding code already uses, including in
+a new file added next to existing ones (a new test file uses the
+package's test framework). Where there is nothing to follow, use the
+rules below. Only the rules about tools and style give way to the
+surrounding code; the rest are design rules and follow "New and old
+code".
 
 ### Go
 
 - Write doc comments in this style:
   https://go.dev/doc/comment
 - Use testify and t.Context() in tests.
+- Don't panic if you can return an error. Unreachable cases can become
+  reachable.
 
 ### Python
 
