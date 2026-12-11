@@ -47,13 +47,15 @@ test("says where each agent's question stands", () => {
   assert.notEqual(asks.all()[0].id, asks.all()[1].id);
 });
 
-test("names each agent after its project and role", () => {
+test("names each agent after its project and title, else role", () => {
   const herdr = {
     workspaces: [],
     panes: [
       { pane_id: "w1:p1", workspace_id: "w1", cwd: "/p/a", agent: "claude", agent_status: "idle", agent_session: { value: "s1" },
         tokens: { role: "main" } },
       { pane_id: "w1:p2", workspace_id: "w1", cwd: "/home/x/repos/r", agent: "codex", agent_status: "working" },
+      { pane_id: "w1:p5", workspace_id: "w1", cwd: "/p/a", agent: "claude", agent_status: "idle", terminal_title: "Fix the board",
+        tokens: { role: "main" } },
       { pane_id: "w1:p3", workspace_id: "w1", cwd: "/p/a" },
       // Without a status, the outbox would never deliver to it.
       { pane_id: "w1:p4", workspace_id: "w1", cwd: "/p/a", agent: "claude" },
@@ -61,9 +63,24 @@ test("names each agent after its project and role", () => {
   };
   assert.deepEqual(askees(herdr, [{ name: "alpha", panes: [{ id: "w1:p1" }] }]), [
     { pane: "w1:p1", label: "alpha · main", session: "s1" },
-    { pane: "w1:p2", label: "r · w1:p2" },
+    { pane: "w1:p2", label: "r · agent" },
+    { pane: "w1:p5", label: "a · Fix the board" },
   ]);
   assert.deepEqual(askees(null, []), []);
+});
+
+test("tells apart agents with the same name by their panes", () => {
+  const herdr = {
+    workspaces: [],
+    panes: [
+      { pane_id: "w1:p1", workspace_id: "w1", cwd: "/p/a", agent: "claude", agent_status: "idle" },
+      { pane_id: "w1:p2", workspace_id: "w1", cwd: "/p/a", agent: "claude", agent_status: "idle" },
+    ],
+  };
+  assert.deepEqual(askees(herdr, []), [
+    { pane: "w1:p1", label: "a · agent (w1:p1)" },
+    { pane: "w1:p2", label: "a · agent (w1:p2)" },
+  ]);
 });
 
 test("makes one answer from the replies, again when more come", async () => {

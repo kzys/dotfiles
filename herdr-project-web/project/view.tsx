@@ -88,7 +88,7 @@ function PaneRow({ panes, agents }: { panes: Pane[]; agents: Record<string, Agen
         const state = statusState(p.status);
         return (
           <span key={p.id} class="pane" title={`${p.id} · ${p.status ?? "unknown"}`}>
-            <span class={`pr-agent agent-${state}`}>{p.role ?? p.id}</span>
+            <span class={`pr-agent agent-${state}`}>{p.role ?? "agent"}</span>
             {p.title && <span class="pane-title">{p.title}</span>}
             {p.ctx !== null && <span class={p.ctx >= FULL_AT ? "ctx ctx-full" : "ctx"}>{p.ctx}%</span>}
             {agents[p.id] && <AgentControls pane={p} view={agents[p.id]} />}
@@ -191,8 +191,8 @@ function AgentCounts({ panes }: { panes: Pane[] }) {
   );
 }
 
-/** Returns a line for each agent among panes that has a title: its role,
- * or its pane, and what its terminal's title says it works on. */
+/** Returns a line for each agent among panes that has a title: its role
+ * and what its terminal's title says it works on. */
 function AgentTitles({ panes }: { panes: Pane[] }) {
   const titled = panes.filter((p) => p.title);
   if (!titled.length) return null;
@@ -200,7 +200,7 @@ function AgentTitles({ panes }: { panes: Pane[] }) {
     <ul class="agent-titles">
       {titled.map((p) => (
         <li key={p.id}>
-          <span class={`pr-agent agent-${statusState(p.status)}`}>{p.role ?? p.id}</span>
+          <span class={`pr-agent agent-${statusState(p.status)}`}>{p.role ?? "agent"}</span>
           <span class="pane-title">{p.title}</span>
         </li>
       ))}

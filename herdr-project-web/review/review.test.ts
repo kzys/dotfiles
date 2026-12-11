@@ -72,17 +72,28 @@ test("gives a comment on a block all its lines", () => {
 
 test("offers the agents inside the diff first, in a stable order", () => {
   const projects = [
-    { name: "a", dir: "/p/a", worktrees: [{ dir: "/r" }], panes: [{ id: "w1:p1", role: "main", cwd: "/p" }, { id: "w1:p2", role: null, cwd: null }] },
+    { name: "a", dir: "/p/a", worktrees: [{ dir: "/r" }], panes: [{ id: "w1:p1", role: "main", cwd: "/p" }, { id: "w1:p2", role: null, cwd: null }, { id: "w1:p3", role: "main", cwd: null, title: "Fix the board" }] },
     { name: "b", dir: "/p/b", worktrees: [{ dir: "/other" }], panes: [{ id: "w2:p1", role: "main", cwd: "/r" }] },
     { name: "c", dir: "/p/c", worktrees: [{ dir: "/r" }], panes: [{ id: "w0:p1", role: "main", cwd: "/r/sub" }] },
   ];
   assert.deepEqual(reviewers(projects, "/r"), [
-    { id: "w0:p1", label: "c · main (w0:p1)", inside: true },
-    { id: "w1:p1", label: "a · main (w1:p1)", inside: false },
-    { id: "w1:p2", label: "a · w1:p2", inside: false },
+    { id: "w0:p1", label: "c · main", inside: true },
+    { id: "w1:p1", label: "a · main", inside: false },
+    { id: "w1:p2", label: "a · agent", inside: false },
+    { id: "w1:p3", label: "a · Fix the board", inside: false },
   ]);
   assert.deepEqual(reviewers([...projects].reverse(), "/r"), reviewers(projects, "/r"));
-  assert.deepEqual(reviewers(projects, "/p/b"), [{ id: "w2:p1", label: "b · main (w2:p1)", inside: false }]);
+  assert.deepEqual(reviewers(projects, "/p/b"), [{ id: "w2:p1", label: "b · main", inside: false }]);
+});
+
+test("tells apart agents with the same name by their panes", () => {
+  const projects = [
+    { name: "a", dir: "/p/a", worktrees: [], panes: [{ id: "w1:p1", role: null, cwd: null }, { id: "w1:p2", role: null, cwd: null }] },
+  ];
+  assert.deepEqual(reviewers(projects, "/p/a"), [
+    { id: "w1:p1", label: "a · agent (w1:p1)", inside: false },
+    { id: "w1:p2", label: "a · agent (w1:p2)", inside: false },
+  ]);
 });
 
 test("doesn't guess which agent the comments are for", () => {
