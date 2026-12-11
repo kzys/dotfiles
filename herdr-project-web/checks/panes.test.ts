@@ -46,7 +46,8 @@ test("checks panes", async () => {
   mkdirSync(project, { recursive: true });
   writeFileSync(join(project, "README.md"), "---\nname: alpha\n---\n");
   const listed = [
-    pane("w1:p1", "w1:t1", { agent: "claude", agent_status: "working", cwd: project }, { ctx: "85%", role: "main" }),
+    pane("w1:p1", "w1:t1", { agent: "claude", agent_status: "working", cwd: project, terminal_title: "Fix the board" },
+      { ctx: "85%", role: "main" }),
     pane("w1:p2", "w1:t1", { cwd: project }), // Follows the agent's notes.
     pane("w2:p1", "w2:t1"),
     pane("w3:p1", "w3:t1", { cwd: project }),
@@ -58,7 +59,7 @@ test("checks panes", async () => {
   const check = (after: number) => checkPanes(herdr, root, state, new Date(start + after));
 
   let { lines, items } = await check(0);
-  assert.deepEqual(lines, [" 85% w1:p1    alpha"]);
+  assert.deepEqual(lines, [" 85% w1:p1    alpha · Fix the board"]);
   assert.deepEqual(items, [
     { project, role: "main", mark: "ctx", text: "alpha: context 85% full, restart it from its notes" },
   ]);
@@ -68,7 +69,7 @@ test("checks panes", async () => {
   listed[0].agent_status = "idle";
   calls.length = 0;
   ({ lines, items } = await check(day + 2 * hour));
-  assert.deepEqual(lines, [" 85% w1:p1    alpha", "  1d w2:p1    /h", "  1d w3:p1    alpha"]);
+  assert.deepEqual(lines, [" 85% w1:p1    alpha · Fix the board", "  1d w2:p1    /h", "  1d w3:p1    alpha"]);
   // Only idle panes in projects go to the inbox.
   assert.deepEqual(items.slice(1), [
     { project, role: null, mark: "idle", text: "shell pane w3:p1 idle for 1d" },
@@ -93,7 +94,7 @@ test("checks panes", async () => {
   // New text restarts the idle clock.
   texts["w2:p1"] = "$ ls\nREADME.md";
   ({ lines } = await check(day + 7 * hour));
-  assert.deepEqual(lines, [" 90% w1:p1    alpha", "  1d w3:p1    alpha"]);
+  assert.deepEqual(lines, [" 90% w1:p1    alpha · Fix the board", "  1d w3:p1    alpha"]);
   assert.deepEqual(JSON.parse(readFileSync(state, "utf8")).told, ["w1:p1"]);
 });
 

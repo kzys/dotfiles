@@ -111,7 +111,9 @@ export type PaneHerdr = {
  * full since the state kept in path to update its notes, if it is idle
  * or done, keeps the new state there, and returns lines listing full
  * agents and idle shell panes, and inbox items for those in projects
- * under root. Only agents in projects are told. */
+ * under root. Only agents in projects are told. Each line holds the
+ * pane's context, its id as the second field, and where it works, with
+ * its terminal's title if it has one. */
 export async function checkPanes(herdr: PaneHerdr, root: string, path: string, now: Date) {
   const panes = await herdr.list();
   const texts: Record<string, string> = {};
@@ -128,7 +130,7 @@ export async function checkPanes(herdr: PaneHerdr, root: string, path: string, n
   for (const p of full(panes)) {
     const project = owner(p);
     const where = project ? projectName(project) : paneCwd(p);
-    lines.push(`${String(ctx(p)).padStart(3)}% ${p.pane_id.padEnd(8)} ${where}`);
+    lines.push(`${String(ctx(p)).padStart(3)}% ${p.pane_id.padEnd(8)} ${where}${p.terminal_title ? ` · ${p.terminal_title}` : ""}`);
     // Only agents in projects keep notes to restart from.
     if (!project) continue;
     items.push({ project, role: p.tokens?.role || null, mark: "ctx",

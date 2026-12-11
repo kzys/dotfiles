@@ -2,6 +2,7 @@
 // until they go to an agent as one message.
 
 import { type FileDiff, filePath } from "../diff/diff.ts";
+import { distinctLabels } from "../labels.ts";
 import { within } from "../paths.ts";
 import { type AgentState, statusState } from "../pulls/pulls.ts";
 import type { State } from "../state.ts";
@@ -38,15 +39,20 @@ export type Reviewer = { id: string; label: string; inside: boolean };
 
 /** Returns the agents that can take comments on what is in dir, a project
  * or a worktree: those of the projects that work in it, the ones inside it
- * first, in an order that stays put as projects change rank. */
+ * first, in an order that stays put as projects change rank. Each is named
+ * after its project and its terminal's title, else its role, with its
+ * pane where that name is not its own. */
 export function reviewers(
-  projects: { name: string; dir: string; worktrees: { dir: string }[]; panes: { id: string; role: string | null; cwd: string | null }[] }[],
+  projects: {
+    name: string; dir: string; worktrees: { dir: string }[];
+    panes: { id: string; role: string | null; cwd: string | null; title?: string }[];
+  }[],
   dir: string,
 ): Reviewer[] {
-  return projects.filter((p) => p.dir === dir || p.worktrees.some((w) => w.dir === dir))
-    .flatMap((p) => p.panes.map((a) => ({
-      id: a.id, label: a.role ? `${p.name} · ${a.role} (${a.id})` : `${p.name} · ${a.id}`, inside: within(dir, a.cwd),
-    })))
+  const agents = projects.filter((p) => p.dir === dir || p.worktrees.some((w) => w.dir === dir))
+    .flatMap((p) => p.panes.map((a) => ({ id: a.id, name: `${p.name} · ${a.title || a.role || "agent"}`, inside: within(dir, a.cwd) })));
+  const labels = distinctLabels(agents);
+  return agents.map(({ id, inside }, i) => ({ id, label: labels[i], inside }))
     .sort((x, y) => Number(y.inside) - Number(x.inside) || x.id.localeCompare(y.id));
 }
 
