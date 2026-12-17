@@ -16,6 +16,15 @@
 # question the user asked every agent from the page, which gave it token.
 
 here=$(dirname "$(readlink -f "$0")")
+# Apps run this with the login shell's PATH, which zshrc doesn't set up,
+# and the server it starts keeps it: put node, from proto's shims, and the
+# commands the server runs, in ~/.local/bin, on it.
+for dir in "$HOME/.local/bin" "${PROTO_HOME:-$HOME/.proto}/shims"; do
+    case :$PATH: in
+    *":$dir:"*) ;;
+    *) [ -d "$dir" ] && PATH=$dir:$PATH ;;
+    esac
+done
 state=${XDG_STATE_HOME:-$HOME/.local/state}
 case $1 in
 --reply)

@@ -6,7 +6,7 @@
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, Table, TableRow, TableCell } from "gpui-base";
-import { exec, theme, settings, props, closeOverlay, notify } from "herdr";
+import { exec, home, theme, settings, props, closeOverlay, notify } from "herdr";
 import { hint, spans, visible, words } from "./rows.js";
 
 // herdr-project-web's page, which listens only on this machine.
@@ -47,7 +47,8 @@ async function load(inbox, cx) {
   try {
     return JSON.parse(await ask("GET", path));
   } catch {}
-  await exec("herdr-project", ["--background"], { timeout: 10_000 }).catch(() => {});
+  // By its path: exec's PATH, the login shell's, lacks the dotfiles' bin.
+  await exec(`${home()}/.local/bin/herdr-project`, ["--background"], { timeout: 10_000 }).catch(() => {});
   for (let tries = 0; ; tries++) {
     try {
       return JSON.parse(await ask("GET", path));
