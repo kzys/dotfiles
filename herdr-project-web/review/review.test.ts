@@ -9,7 +9,7 @@ test("says what the agent sent to is doing", () => {
   const message = { id: "1", text: "t", at: 0 };
   const state = {
     agents: { a: "working", b: "done", c: "blocked" },
-    controls: { a: { queued: [message], permission: null }, b: { queued: [], permission: null } },
+    controls: { a: { queued: [message] }, b: { queued: [] } },
   };
   assert.deepEqual(receiverStatus(state, "a", false), ["working", "working, 1 waiting to reach it"]);
   assert.deepEqual(receiverStatus(state, "b", true), ["idle", "idle"]);
@@ -25,7 +25,7 @@ test("says what the agent sent to is doing", () => {
 test("tells an agent working on what it was sent from one busy before it", () => {
   const message = { id: "1", text: "t", at: 0 };
   const state = (status: string, queued: typeof message[]) =>
-    ({ agents: { a: status }, controls: { a: { queued, permission: null } } });
+    ({ agents: { a: status }, controls: { a: { queued } } });
   assert.equal(receiverStarted(state("working", [message]), "a"), false);
   assert.equal(receiverStarted(state("idle", []), "a"), false);
   assert.equal(receiverStarted(state("working", []), "a"), true);

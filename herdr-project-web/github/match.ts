@@ -1,4 +1,4 @@
-// Finding the project, and the Herdr agent, working on each pull request:
+// Finding the project working on each pull request:
 // by a checkout on its branch, or by the notes that mention it.
 
 import { execFile } from "node:child_process";
@@ -6,8 +6,6 @@ import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { type NotesText, type Owner, escapeRegExp } from "../checks/owners.ts";
-import { type HerdrPane, paneCwd } from "../checks/panes.ts";
-import { within } from "../paths.ts";
 import { type PullRequest as Pull, byString, repoName } from "./pullrequest.ts";
 
 /** Returns what git with args prints in directory d, trimmed, or "" if it
@@ -20,38 +18,9 @@ async function git(d: string, ...args: string[]): Promise<string> {
   }
 }
 
-// A git checkout's branch and repo ("owner/name" of origin, or null).
-type Checkout = { branch: string; repo: string | null };
-
-/** Returns the git checkout directory d is in, or null if it isn't in
- * one or is on no branch. */
-async function checkout(d: string): Promise<Checkout | null> {
-  const branch = await git(d, "branch", "--show-current");
-  if (!branch) return null;
-  return { branch, repo: repoName(await git(d, "remote", "get-url", "origin")) };
-}
-
-/** Returns the agent panes in panes that work in a checkout of a pull
- * request in prs on its branch, by the pull request's url, the first pane
- * for each. The checkout's origin must be the repository the branch is
- * in, so that a fork's branch doesn't match the upstream's branch of the
- * same name. */
-export async function checkoutPanes(panes: HerdrPane[], prs: Pull[]): Promise<Record<string, HerdrPane>> {
-  const found: Record<string, HerdrPane> = {};
-  const seen = new Map<string, Promise<Checkout | null>>();
-  for (const p of panes) {
-    const d = paneCwd(p);
-    if (!p.agent || !d) continue;
-    if (!seen.has(d)) seen.set(d, checkout(d));
-    const c = await seen.get(d)!;
-    for (const pr of c ? prs : [])
-      if (c!.branch === pr.branch && (c!.repo ?? "").toLowerCase() === pr.head.toLowerCase()) found[pr.url] ??= p;
-  }
-  return found;
-}
-
-// A git checkout directly in a project.
-export type Tree = { project: string; dir: string } & Checkout;
+// A git checkout directly in a project: its branch and repo ("owner/name"
+// of origin, or null).
+export type Tree = { project: string; branch: string; repo: string | null };
 
 /** Returns the git checkouts directly in the projects under root, skipping
  * hidden ones, in order of their paths. */
@@ -68,7 +37,7 @@ export async function worktrees(root: string): Promise<Tree[]> {
   for (const [project, dir] of dirs) {
     if (!existsSync(join(dir, ".git"))) continue;
     const branch = await git(dir, "branch", "--show-current");
-    if (branch) trees.push({ project, dir, branch, repo: repoName(await git(dir, "remote", "get-url", "origin")) });
+    if (branch) trees.push({ project, branch, repo: repoName(await git(dir, "remote", "get-url", "origin")) });
   }
   return trees;
 }
@@ -83,31 +52,17 @@ export function mentions(text: string, pr: Pull): boolean {
 }
 
 /** Returns the project working on pr: the one with a worktree on pr's
- * branch, with that worktree, else the latest whose notes in texts
+ * branch, else the latest whose notes in texts
  * mention pr, preferring an agent's notes, with its role. Returns null if
  * no project is. */
 export function owner(pr: Pull, trees: Tree[], texts: NotesText[]): Owner | null {
   for (const t of trees)
     if (t.branch === pr.branch && (t.repo ?? "").toLowerCase() === pr.repo.toLowerCase())
-      return { project: t.project, dir: t.dir, role: null };
+      return { project: t.project, role: null };
   let found: Owner | null = null;
   for (const [project, role, text] of texts)
     // Prefer the latest project, and an agent's notes over README.md.
     if (mentions(text, pr) && (!found || project > found.project || (project === found.project && role)))
-      found = { project, dir: null, role };
+      found = { project, role };
   return found;
 }
-
-/** Returns the pane in panes of the agent working on the pull request
- * that found owns, or null: the agent in its worktree, else the one with
- * its role, else any agent in its project. */
-export function agentPane(panes: HerdrPane[], found: Owner): HerdrPane | null {
-  const inProject = panes.filter((p) => p.agent && within(found.project, paneCwd(p)));
-  return (
-    inProject.find((p) => found.dir && within(found.dir, paneCwd(p))) ??
-    inProject.find((p) => found.role && p.tokens?.role === found.role) ??
-    inProject[0] ??
-    null
-  );
-}
-

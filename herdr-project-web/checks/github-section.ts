@@ -4,7 +4,6 @@
 
 import type { Item } from "../project/inbox.ts";
 import { type Owner, ownedItem, pad } from "./owners.ts";
-import type { HerdrPane } from "./panes.ts";
 import type { PullRequest } from "../state.ts";
 import type { Found } from "./watched.ts";
 import type { PullCheck } from "../github/poll.ts";
@@ -16,18 +15,12 @@ const MARKS: Record<string, string> = { SUCCESS: "✓", FAILURE: "✗", ERROR: "
 export type Row = Pull & PullRequest;
 
 /** Returns the open pull requests in prs, those with projects first, with
- * their label, the name of their project from owners (by url), as names
- * has it, or null,
- * whether an agent pane works on them, from panes (by url), and the id
- * of the pane in their checkout, from checkouts (by url), or null. Only
- * that pane surely works on them; others may be any agent in their
- * project. */
+ * their label and the name of their project from owners (by url), as names
+ * has it, or null. */
 export function listed(
   prs: Pull[],
   owners: Record<string, Owner | null>,
   names: Record<string, string>,
-  panes: Record<string, HerdrPane | null>,
-  checkouts: Record<string, HerdrPane> = {},
 ): Row[] {
   const rows = prs
     .filter((pr) => pr.state === "OPEN")
@@ -38,19 +31,17 @@ export function listed(
         label: label(pr),
         project: found ? (names[found.project] ?? null) : null,
         projectDir: found?.project ?? null,
-        agent: !!panes[pr.url],
-        pane: checkouts[pr.url]?.pane_id ?? null,
       };
     });
   return rows.sort((a, b) => Number(a.project === null) - Number(b.project === null));
 }
 
-/** Returns lines listing rows, as listed returns them, with their checks,
- * project and whether an agent pane works on them. */
+/** Returns lines listing rows, as listed returns them, with their checks
+ * and project. */
 export function table(rows: Row[]): string[] {
   return rows.map(
     (r) =>
-      `${MARKS[r.checks ?? ""] ?? " "} ${r.agent ? "●" : " "} ${pad(r.label, 24)} ${pad(r.project ?? "", 20)} ` +
+      `${MARKS[r.checks ?? ""] ?? " "} ${pad(r.label, 24)} ${pad(r.project ?? "", 20)} ` +
       `${r.title}${r.draft ? " (draft)" : ""}`,
   );
 }
@@ -74,7 +65,7 @@ export function waitingItems(prs: Pull[], owners: Record<string, Owner | null>):
 /** Returns the rows of listed for what check found, the lines of table
  * for them and the inbox items of waitingItems. */
 export function view(check: PullCheck): { rows: Row[]; lines: string[]; items: Item[] } {
-  const rows = listed(check.pulls, check.owners, check.names, check.agents, check.checkouts);
+  const rows = listed(check.pulls, check.owners, check.names);
   return { rows, lines: table(rows), items: waitingItems(check.pulls, check.owners) };
 }
 

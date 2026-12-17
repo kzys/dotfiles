@@ -4,9 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  type PaneRecord, type PlanDeps, choices, inboxChoices, notes, open, paneRecords, plan, rowNotes, workspacesToName,
+  type PaneRecord, type PlanDeps, choices, inboxChoices, notes, paneRecords, plan, rowNotes,
 } from "./rows.ts";
-import type { OpenHerdr } from "../herdr/backend.ts";
 import { transcriptDir } from "../agents/sessions.ts";
 import type { State } from "../state.ts";
 
@@ -25,11 +24,10 @@ function transcript(home: string, dir: string, id: string, text: string) {
   writeFileSync(join(transcriptDir(dir, home), `${id}.jsonl`), text);
 }
 
-test("reads Herdr's panes", () => {
-  assert.deepEqual(paneRecords({ workspaces: [], panes: [{
-    pane_id: "w1:p1", workspace_id: "w1", cwd: "/x", agent: "claude", agent_session: { value: "s" }, tokens: { role: "main" },
-  }] }), [{ agent: "claude", workspace: "w1", cwd: "/x", pane: "w1:p1", session: "s", role: "main" }]);
-  assert.deepEqual(paneRecords(null), []);
+test("reads the app's panes", () => {
+  assert.deepEqual(paneRecords([{
+    pane_id: "w1:p1", workspace_id: "w1", cwd: "/x", agent: "claude", agent_session: { value: "s" }, role: "main",
+  }]), [{ agent: "claude", workspace: "w1", cwd: "/x", pane: "w1:p1", session: "s", role: "main" }]);
 });
 
 test("lists running projects first, then open ones, newest first, with their sessions", () => {
@@ -68,7 +66,7 @@ test("says when a project has no notes or title", () => {
 });
 
 const report = (role: string) => `${JSON.stringify({ message: { content: [{
-  type: "tool_use", input: { command: `herdr pane report-metadata "$HERDR_PANE_ID" --source x --token role=${role}` },
+  type: "tool_use", input: { command: `hc label "$HC_TERMINAL_ID" role=${role}` },
 }] } })}\n`;
 
 test("lists what waits on the user with the session it belongs to", () => {
@@ -141,46 +139,4 @@ test("takes over a background session: resuming an idle one, attaching otherwise
   assert.equal((await plan(row, "claude", [], "/x", "/b/hp", busy) as { command: string }).command, "claude attach 'b1'");
   const stuck = deps({ background: async () => ["b1", "idle"], stop: async () => false });
   assert.equal((await plan(row, "claude", [], "/x", "/b/hp", stuck) as { command: string }).command, "claude attach 'b1'");
-});
-
-/** Returns a stand-in for Herdr recording what it was asked. */
-function recorder() {
-  const calls: unknown[][] = [];
-  const herdr: OpenHerdr = {
-    focus: async (p) => void calls.push(["focus", p]),
-    tab: async (w, d) => (calls.push(["tab", w, d]), "w1:p9"),
-    workspace: async (d, l) => (calls.push(["workspace", d, l]), { workspace: "w5", pane: "w5:p1" }),
-    title: async (w, d) => void calls.push(["title", w, d]),
-    run: async (p, c) => void calls.push(["run", p, c]),
-  };
-  return { calls, herdr };
-}
-
-test("names the workspaces of agents in projects with a name, once each", () => {
-  const herdr = { workspaces: [], panes: [
-    { pane_id: "w1:p1", workspace_id: "w1", agent: "opencode", cwd: "/project/a/sub" },
-    { pane_id: "w1:p2", workspace_id: "w1", agent: "claude", cwd: "/x", tokens: { cwd: "/project/a" } },
-    { pane_id: "w2:p1", workspace_id: "w2", agent: "claude", cwd: "/project/done" },
-    { pane_id: "w3:p1", workspace_id: "w3", agent: "claude", cwd: "/project/unnamed" },
-    { pane_id: "w4:p1", workspace_id: "w4", agent: null, cwd: "/project/shell" },
-    { pane_id: "w5:p1", workspace_id: "w5", agent: "claude", cwd: "/elsewhere" },
-  ] };
-  const projectOf = (cwd: string) => /^\/project\/[^/]+/.exec(cwd)?.[0] ?? null;
-  const nameOf = (dir: string) => (dir.endsWith("unnamed") ? "" : dir.split("/").pop()!);
-  assert.deepEqual(workspacesToName(herdr, new Set(["/project/done"]), projectOf, nameOf), [
-    { dir: "/project/a", workspace: "w1", name: "a" },
-  ]);
-});
-
-test("opens a plan in a tab, or a workspace named for the project", async () => {
-  const dir = project(temp(), "p", "name: short\n");
-  const a = recorder();
-  await open({ workspace: "w1", directory: dir, command: "hp" }, a.herdr);
-  assert.deepEqual(a.calls, [["tab", "w1", dir], ["run", "w1:p9", "hp"]]);
-  const b = recorder();
-  await open({ workspace: null, directory: dir, command: "claude attach 'b1'" }, b.herdr);
-  assert.deepEqual(b.calls, [["workspace", dir, "short"], ["title", "w5", dir], ["run", "w5:p1", "claude attach 'b1'"]]);
-  const c = recorder();
-  await open({ focus: "w2:p3" }, c.herdr);
-  assert.deepEqual(c.calls, [["focus", "w2:p3"]]);
 });

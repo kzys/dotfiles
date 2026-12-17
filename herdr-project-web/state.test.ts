@@ -3,15 +3,15 @@ import { test } from "node:test";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Herdr } from "./herdr/backend.ts";
+import type { AppPane } from "./herdr/pane.ts";
 import { linkParts } from "./project/inbox.ts";
 import { readProjects } from "./project/project.ts";
-import { type Section, type Watched, pullRequestLinks, stateOf } from "./state.ts";
+import { type Watched, pullRequestLinks, stateOf } from "./state.ts";
 
 /** Returns the state stateOf gives for the projects under projectRoot. */
-const readState = (watched: Watched | null, projectRoot: string, herdr: Herdr | null = null, home = homedir(),
+const readState = (watched: Watched | null, projectRoot: string, panes: AppPane[] | null = null, home = homedir(),
                    checkouts: Record<string, string[]> = {}) =>
-  stateOf(watched, readProjects(projectRoot, herdr, home, checkouts), herdr);
+  stateOf(watched, readProjects(projectRoot, home, checkouts), panes);
 
 test("reads what the watcher found and the projects' notes", () => {
   const root = mkdtempSync(join(tmpdir(), "herdr-project-web-"));
@@ -31,9 +31,9 @@ test("reads what the watcher found and the projects' notes", () => {
   writeFileSync(join(p1, "repo", ".git"), "gitdir: elsewhere\n");
   mkdirSync(join(p1, "logs"));
   const watched: Watched = {
-    sections: [{ title: "Panes", at: null, lines: [" 85% w2:p1    20261019-z", "  2d w3:p1    a", " 90% w9:p1    /tmp/x"] }],
+    sections: [{ title: "Slack", at: null, lines: ["Cannot check Slack"] }],
     inbox: {
-      Panes: [{ project: p1, role: "main", mark: "ctx", text: "context 90% full" }],
+      Linear: [{ project: p1, role: "main", mark: "linear", text: "ABC-1" }],
       Slack: [{ project: join(projects, "gone"), role: null, mark: "slack", text: "hi" },
               { project: null, role: null, mark: "slack", text: "dm" }],
       "Pull requests": [{ project: closed, role: null, mark: "pr", text: "c#1 failed" }],
@@ -44,56 +44,26 @@ test("reads what the watcher found and the projects' notes", () => {
 
   const s = readState(watched, projects);
   assert.deepEqual(s.links, { "o/r#1": "https://github.com/o/r/pull/1", "r#1": "https://github.com/o/r/pull/1" });
-  // Without Herdr, which panes are in projects isn't known.
-  assert.deepEqual(s.sections?.[0].lines.length, 3);
+  assert.deepEqual(s.sections, watched.sections);
   assert.equal(s.watchedAt, "2026-10-26T12:00:00.000Z");
   // The worktree's repository is gone, so git can't name its last commit.
   assert.deepEqual(s.projects.map((p) => [p.name, p.title, p.worktrees, p.items.map((i) => i.text)]), [
-    ["a", "Do A", [{ dir: join(p1, "repo"), subject: null }], ["Pick one", "context 90% full"]],
+    ["a", "Do A", [{ dir: join(p1, "repo"), subject: null }], ["Pick one", "ABC-1"]],
     ["20261019-z", "(no title)", [], []],
     ["20261017-b", "(no title)", [], []],
   ]);
-  // Projects open in Herdr come before the quiet ones too, and those
-  // with an agent whose context is full before all.
-  const herdr: Herdr = {
-    workspaces: [{ workspace_id: "w1", label: "bee" }, { workspace_id: "w2", label: "zed" },
-                 { workspace_id: "w5", label: "done" }],
-    panes: [
-      { pane_id: "w1:p1", workspace_id: "w1", cwd: p2 },
-      { pane_id: "w2:p1", workspace_id: "w2", cwd: p3, agent: "claude", agent_status: "idle",
-        tokens: { role: "main", ctx: "85%" } },
-      { pane_id: "w2:p2", workspace_id: "w2", cwd: join(p3, "wt"), agent: "claude", agent_status: "working",
-        tokens: { ctx: "90%", bg: "1" } },
-      // A shell, and an agent placed by the directory it reports.
-      { pane_id: "w3:p1", workspace_id: "w3", foreground_cwd: p1 },
-      { pane_id: "w4:p1", workspace_id: "w4", cwd: "/home", agent: "claude", agent_status: "idle",
-        tokens: { cwd: join(p2, "wt"), ctx: "85.5%" } },
-      // A closed project still open in a workspace.
-      { pane_id: "w5:p1", workspace_id: "w5", cwd: closed },
-    ],
-  };
-  const withHerdr = readState(watched, projects, herdr);
-  assert.deepEqual(withHerdr.projects.map((p) => [p.name, p.workspaces, p.panes]), [
-    ["20261019-z", ["zed"], [{ id: "w2:p1", cwd: p3, role: "main", status: "idle", ctx: 85 },
-                             { id: "w2:p2", cwd: join(p3, "wt"), role: null, status: "working", ctx: null }]],
-    ["a", [], []],
-    ["20261017-b", ["bee"], [{ id: "w4:p1", cwd: join(p2, "wt"), role: null, status: "idle", ctx: null }]],
-    ["20261016-c", ["done"], []],
+  const panes: AppPane[] = [
+    { pane_id: "t1", workspace_id: "sp1", cwd: p2 },
+    { pane_id: "t2", workspace_id: "sp2", cwd: p3, agent: "claude", agent_status: "idle", role: "main" },
+    { pane_id: "t3", workspace_id: "sp2", cwd: join(p3, "wt"), agent: "claude", agent_status: "working" },
+  ];
+  assert.deepEqual(readState(watched, projects, panes).projects.map((p) => [p.name, p.panes]), [
+    ["a", []],
+    ["20261019-z", [{ id: "t2", cwd: p3, role: "main", status: "idle" },
+                    { id: "t3", cwd: join(p3, "wt"), role: null, status: "working" }]],
+    ["20261017-b", []],
   ]);
-  // Panes in projects show with them, not in the watcher's section,
-  // which goes when no others are left.
   // A closed project has no items, so the watcher's stay unowned.
-  assert.deepEqual(withHerdr.unowned.map((i) => i.text), ["hi", "dm", "c#1 failed"]);
-  assert.deepEqual(withHerdr.sections, [{ title: "Panes", at: null, lines: [" 90% w9:p1    /tmp/x"] }]);
-  // The report itself keeps all its lines for the next read.
-  assert.equal(watched.sections[0].lines.length, 3);
-  const sections = (...list: Section[]): Watched => ({ ...watched, sections: list });
-  assert.deepEqual(
-    readState(sections({ title: "Panes", at: null, lines: [" 85% w2:p1    20261019-z"] },
-                       { title: "Slack", at: null, lines: ["Nothing to clean up."] }), projects, herdr).sections,
-    [{ title: "Slack", at: null, lines: ["Nothing to clean up."] }],
-  );
-  assert.deepEqual(readState(sections({ title: "Panes", at: null, lines: ["Nothing to clean up."] }), projects).sections, []);
   assert.deepEqual(s.unowned.map((i) => i.text), ["hi", "dm", "c#1 failed"]);
 
   assert.deepEqual(readState(null, join(root, "none")), {

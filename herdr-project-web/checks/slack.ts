@@ -1,15 +1,12 @@
 // Finding the user's active Slack conversations, by asking a headless
-// Claude session that has the Slack connector, and telling the user when
-// one starts waiting on them.
+// Claude session that has the Slack connector.
 
 import { mkdirSync } from "node:fs";
-import { basename, dirname } from "node:path";
 import * as headless from "../headless.ts";
 import type { Item } from "../project/inbox.ts";
 import {
   type NotesText, type Owner, escapeRegExp, ownedItem, projectName, projectOf,
 } from "./owners.ts";
-import { loadState, saveState } from "../statefile.ts";
 import { day } from "../day.ts";
 
 // The claude.ai connector the headless session needs.
@@ -103,38 +100,6 @@ export function waiting(c: Conversation): boolean {
   return c.waiting_on_me && !c.done;
 }
 
-const NUMBER = /^\s*[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?\s*$/i;
-
-/** Returns the ts of c's latest message, written the same way however
- * Claude wrote it, if it is a number. */
-export function last(c: Conversation): string {
-  return NUMBER.test(c.last_ts) ? Number(c.last_ts).toFixed(6) : c.last_ts;
-}
-
-/** Returns the conversations that started waiting on the user, or got a
- * new message while waiting, since old, the state remember returned last
- * time. With no old state there are none. */
-export function events(old: Record<string, string> | null, conversations: Conversation[]): Conversation[] {
-  if (!old) return [];
-  return conversations.filter((c) => waiting(c) && old[key(c)] !== last(c));
-}
-
-/** Returns the state to compare the next conversations with: old updated
- * with conversations, without those that have been quiet for days days
- * before now, a Unix time in seconds. */
-export function remember(
-  old: Record<string, string> | null,
-  conversations: Conversation[],
-  now: number,
-  days = 7,
-): Record<string, string> {
-  const state: Record<string, string> = { ...old };
-  for (const c of conversations) state[key(c)] = last(c);
-  // Keep what Claude wrote oddly, or it notifies every time.
-  const recent = (ts: string) => !NUMBER.test(ts) || Number(ts) > now - days * 86400;
-  return Object.fromEntries(Object.entries(state).filter(([, ts]) => recent(ts)));
-}
-
 /** Returns conversations as rows for other viewers, with the name of
  * their project from owners (by key): those waiting on the user first and
  * those done last, then those of a project. */
@@ -152,29 +117,19 @@ export function entries(conversations: Conversation[], owners: Record<string, Ow
   return rows.sort((a, b) => rank(a) - rank(b));
 }
 
-/** Checks the Slack conversations once with fetch: tells the user with
- * notify about those newly waiting on them since the state in path,
- * saves the new state there, and returns the rows of
- * entries and inbox items for the conversations waiting on the user.
- * texts are the projects' notes, and prOwners the projects of pull
- * requests by url. */
+/** Checks the Slack conversations once with fetchConversations, run in
+ * stateDir, and returns the rows of entries and inbox items for the
+ * conversations waiting on the user. texts are the projects' notes, and
+ * prOwners the projects of pull requests by url. */
 export async function poll(
-  notify: (title: string, body: string) => Promise<unknown>,
   texts: NotesText[],
-  path: string,
+  stateDir: string,
   prOwners: Record<string, Owner | null>,
   fetchConversations: (stateDir: string) => Promise<Conversation[]> = fetch,
 ): Promise<{ rows: unknown[]; items: Item[] }> {
-  const old = loadState(path) as Record<string, string> | null;
-  mkdirSync(dirname(path), { recursive: true });
-  const found = await fetchConversations(dirname(path));
+  mkdirSync(stateDir, { recursive: true });
+  const found = await fetchConversations(stateDir);
   const owners = Object.fromEntries(found.map((c) => [key(c), owner(c, texts, prOwners)]));
-  for (const c of events(old && typeof old === "object" ? old : null, found)) {
-    const project = owners[key(c)];
-    const where = project ? ` (${basename(project.project)})` : "";
-    await notify(`Slack ${c.channel}`, `${c.summary}${where}`).catch(() => {});
-  }
-  saveState(path, remember(old && typeof old === "object" ? old : null, found, Date.now() / 1000));
   const items = found
     .filter(waiting)
     .map((c) => ownedItem(owners[key(c)], "slack", `Slack ${c.channel}: ${c.summary}`));

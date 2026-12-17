@@ -2,7 +2,7 @@
 // Linear and the rest of its sections.
 
 import { uniqueKeys } from "../project/inbox.ts";
-import { type AgentState, agentState, readiness, runsByState } from "../pulls/pulls.ts";
+import { readiness, runsByState } from "../pulls/pulls.ts";
 import type { Run } from "../github/pullrequest.ts";
 import type { Entry, PullRequest, Section } from "../state.ts";
 import { Linked, matches } from "../ui.tsx";
@@ -75,25 +75,9 @@ function Checks({ pr }: { pr: PullRequest }) {
   );
 }
 
-const AGENT_LABELS: Record<AgentState, string> = {
-  working: "agent working",
-  blocked: "agent needs you",
-  idle: "agent idle",
-  unknown: "agent on it",
-};
-
-function PullRequestRow({
-  pr,
-  agents,
-}: {
-  pr: PullRequest;
-  agents: Record<string, string> | null;
-}) {
+function PullRequestRow({ pr }: { pr: PullRequest }) {
   const [state, label] = checksState(pr.checks);
-  const agent = agentState(pr, agents);
-  const [ready, kind] = readiness(pr, agent);
-  // When the agent decides the pill, the pill says what it does.
-  const agentInPill = ready !== readiness(pr)[0];
+  const [ready, kind] = readiness(pr);
   return (
     <li class="pr">
       <span class={`checks checks-${state}`} title={label} aria-label={label} />
@@ -107,9 +91,6 @@ function PullRequestRow({
             {pr.repo}#{pr.number}
           </span>
           {pr.project && <span class="workspace">{pr.project}</span>}
-          {agent && !agentInPill && (
-            <span class={`pr-agent agent-${agent}`}>{AGENT_LABELS[agent]}</span>
-          )}
         </div>
         <Checks pr={pr} />
       </div>
@@ -162,12 +143,10 @@ function EntryRow({ entry }: { entry: Entry }) {
 export function WatchSection({
   section,
   query,
-  agents,
   now,
 }: {
   section: Section;
   query: string;
-  agents: Record<string, string> | null;
   now: number;
 }) {
   const hhmm = (iso?: string | null) =>
@@ -204,7 +183,7 @@ export function WatchSection({
         prs.length ? (
           <ul class="prs">
             {prs.map((pr) => (
-              <PullRequestRow key={pr.url} pr={pr} agents={agents} />
+              <PullRequestRow key={pr.url} pr={pr} />
             ))}
           </ul>
         ) : (

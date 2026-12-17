@@ -1,8 +1,8 @@
 // Reading what the watcher and the agents' notes say into one state
 // for the page.
 
-import type { Herdr } from "./herdr/backend.ts";
-import { FULL_AT, type Item } from "./project/inbox.ts";
+import type { AppPane } from "./herdr/pane.ts";
+import type { Item } from "./project/inbox.ts";
 import type { Run } from "./github/pullrequest.ts";
 import { Project, type ProjectRead, type ProjectView } from "./project/project.ts";
 
@@ -22,9 +22,6 @@ export type PullRequest = {
   project: string | null;
   // The directory of its project.
   projectDir: string | null;
-  agent: boolean;
-  // The agent's pane, if known.
-  pane: string | null;
 };
 
 export type Section = {
@@ -75,8 +72,8 @@ export type State = {
   unowned: Item[];
   // The URLs of the open pull requests by their labels, like name#N.
   links: Record<string, string>;
-  // What each agent pane in Herdr is doing, like working or idle, by id,
-  // or null if Herdr couldn't be asked.
+  // What each agent pane is doing, like working or idle, by id, or null
+  // before the panes have been read.
   agents: Record<string, string> | null;
   // The board of the user's pull requests, from the watcher's server.
   board?: import("./pulls/board.ts").Card[];
@@ -102,37 +99,21 @@ export function pullRequestLinks(urls: string[]): Record<string, string> {
   return links;
 }
 
-/** Returns lines, the watcher's lines about panes, without those about
- * the panes with ids, named after the first field, and without saying
- * there are none. */
-export function panesElsewhere(lines: string[], ids: Set<string>): string[] {
-  return lines.filter((l) => l !== "Nothing to clean up." && !ids.has(l.match(/^\s*\S+\s+(\S+)/)?.[1] ?? ""));
-}
-
-/** Returns what each agent pane in herdr is doing, by id, or null if
- * herdr is. Other panes have none. */
-export function agentStates(herdr: Herdr | null): Record<string, string> | null {
-  if (!herdr) return null;
+/** Returns what each agent pane in panes is doing, by id. Other panes have
+ * none. */
+export function agentStates(panes: AppPane[]): Record<string, string> {
   const agents: Record<string, string> = {};
-  for (const p of herdr.panes) if (p.agent && p.agent_status) agents[p.pane_id] = p.agent_status;
+  for (const p of panes) if (p.agent && p.agent_status) agents[p.pane_id] = p.agent_status;
   return agents;
 }
 
 /** Returns the state for the page from watched, what the watcher found,
- * projects, the projects that are open or still have a workspace in herdr
- * as readProject read them, and herdr, naming their workspaces, if known.
- * Projects with an agent whose context is at least FULL_AT percent full
- * come first, then those with a workspace or something waiting on the
- * user, in the order given within each group. The watcher's Panes section
- * keeps only panes outside the listed projects, and goes if none are
- * left. */
-export function stateOf(watched: Watched | null, projects: ProjectRead[], herdr: Herdr | null): State {
-  // Copies, since the Panes section is trimmed below.
-  const sections = watched?.sections.map((s) => ({ ...s })) ?? null;
-  const watchedAt = watched?.at ?? null;
-
-  const all = projects.map((read) => new Project(read, herdr));
-  const known = new Set(all.filter((p) => !p.closed()).map((p) => p.dir()));
+ * projects, the open projects as readProject read them, and panes, or null
+ * before they have been read. Projects with something waiting on the user
+ * come first, in the order given within each group. */
+export function stateOf(watched: Watched | null, projects: ProjectRead[], panes: AppPane[] | null): State {
+  const all = projects.map((read) => new Project(read, panes ?? []));
+  const known = new Set(all.map((p) => p.dir()));
   const byProject = new Map<string, Item[]>();
   const unowned: Item[] = [];
   for (const item of Object.values(watched?.inbox ?? {}).flat()) {
@@ -142,15 +123,9 @@ export function stateOf(watched: Watched | null, projects: ProjectRead[], herdr:
   }
 
   const shownProjects = all.map((p) => p.view(byProject.get(p.dir()) ?? []));
-  const rank = (p: ProjectView) =>
-    p.panes.some((pane) => (pane.ctx ?? 0) >= FULL_AT) ? 0 : p.workspaces.length || p.items.length ? 1 : 2;
-  shownProjects.sort((a, b) => rank(a) - rank(b));
-  // The panes in projects show with them, and the section only when
-  // others are left.
-  const ids = new Set(all.flatMap((p) => p.herdrPanes().map((pane) => pane.pane_id)));
-  for (const section of sections ?? [])
-    if (section.title === "Panes") section.lines = panesElsewhere(section.lines, ids);
-  const shown = sections?.filter((s) => s.title !== "Panes" || s.lines.length) ?? null;
-  const links = pullRequestLinks(watched?.urls ?? []);
-  return { sections: shown, watchedAt, projects: shownProjects, unowned, links, agents: agentStates(herdr) };
+  shownProjects.sort((a, b) => Number(!a.items.length) - Number(!b.items.length));
+  return {
+    sections: watched?.sections ?? null, watchedAt: watched?.at ?? null, projects: shownProjects, unowned,
+    links: pullRequestLinks(watched?.urls ?? []), agents: panes && agentStates(panes),
+  };
 }

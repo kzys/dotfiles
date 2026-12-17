@@ -98,9 +98,8 @@ short name for its part, such as `main` or `reviewer`, in this shape:
 
 Write only to your own file. When resuming another agent's work, keep
 using its file, but only if that agent has stopped: if another agent's
-pane is in this directory, as `herdr pane list` shows Herdr's and
-`hc ls` the Herdr app's, it is still working, so pick a role of your
-own. Check the time with `date` when the session
+pane is in this directory, as `hc ls` shows, it is still working, so
+pick a role of your own. Check the time with `date` when the session
 starts, and update your notes about every hour, and before you finish.
 
 ## Checkouts
@@ -130,20 +129,14 @@ curl -s -X POST --unix-socket "${XDG_STATE_HOME:-$HOME/.local/state}/herdr-proje
 
 Your role is `main` unless you report another. If it is, report it once
 you know it, at the start of every session, including resumed ones. In
-Herdr, where `$HERDR_PANE_ID` is set:
-
-```
-herdr pane report-metadata "$HERDR_PANE_ID" --source agent-notes --token role=<role>
-```
-
-In the Herdr app, where `$HC_TERMINAL_ID` is set instead:
+the Herdr app, where `$HC_TERMINAL_ID` is set:
 
 ```
 hc label "$HC_TERMINAL_ID" role=<role>
 ```
 
 About 5 minutes after the session started, once the task is clear,
-write `README.md` if needed. The workspace takes its name from there.
+write `README.md` if needed. The space takes its name from there.
 
 ## Closing your role
 
@@ -177,7 +170,7 @@ directory can be deleted:
 3. Follow the closing rules below, if any, then empty your
    `## Remaining` section.
 4. Offer to delete the directory, after checking that no other agent's
-   pane is in it, in `herdr pane list` or `hc ls`, and listing what else
+   pane is in it, in `hc ls`, and listing what else
    it holds, such as scripts, logs and data. Delete it only if the user
    agrees. Remove its git worktrees first with `git worktree remove`,
    never with `--force`: if one has uncommitted changes or a branch that

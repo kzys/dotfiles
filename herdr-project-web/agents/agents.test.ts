@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { Hono } from "hono";
-import { type AgentActions, Outbox, forgetAnswered, fromPage, permission, routeAgents, undelivered } from "./agents.ts";
-import type { HookEvent } from "./hooks.ts";
+import { type AgentActions, Outbox, fromPage, routeAgents, undelivered } from "./agents.ts";
 
 const file = () => join(mkdtempSync(join(tmpdir(), "outbox-")), "outbox.json");
 const none = async () => {};
@@ -102,23 +101,6 @@ test("cancels a waiting message", () => {
   assert.equal(outbox.cancel("w1:p1", "nope"), false);
   assert.equal(outbox.cancel("w1:p1", id), true);
   assert.deepEqual(outbox.queued("w1:p1"), []);
-});
-
-const asked: HookEvent = { agent: "claude", event: "PermissionRequest", session: "s", detail: "Bash: ls", at: 5 };
-
-test("only a blocked agent that asked waits for permission", () => {
-  assert.deepEqual(permission(asked, "blocked"), { detail: "Bash: ls", at: 5 });
-  assert.equal(permission(asked, "working"), null);
-  assert.equal(permission({ ...asked, event: "Notification" }, "blocked"), null);
-  assert.equal(permission(undefined, "blocked"), null);
-});
-
-test("forgets a permission request once it is answered", () => {
-  const latest = new Map([["w1:p1", asked], ["w1:p2", asked], ["w1:p3", { ...asked, event: "Stop" }]]);
-  const before = { "w1:p1": "blocked", "w1:p2": "working", "w1:p3": "blocked" };
-  const kept = forgetAnswered(latest, before, { "w1:p1": "working", "w1:p2": "blocked", "w1:p3": "idle" });
-  assert.deepEqual([...kept.keys()], ["w1:p2", "w1:p3"]);
-  assert.equal(latest.size, 3);
 });
 
 test("only the page itself passes as the page", () => {

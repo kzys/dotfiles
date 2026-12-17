@@ -1,10 +1,8 @@
-// What agents report as they run: the status line, and what Herdr's
-// sidebar and session tracking are told.
+// What agents report as they run, and what they are told.
 
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { projectDir } from "./launch.ts";
-import { tailOf } from "./sessions.ts";
 
 type Data = Record<string, any>;
 
@@ -68,84 +66,8 @@ export function usageFile(data: Data, projects: string): [string, string] | null
   })];
 }
 
-/** Returns the last prompt in the transcript at path with its whitespace
- * collapsed, or "". The transcript records each as a "last-prompt" line;
- * the newest is near the end. */
-export function lastPrompt(path: unknown): string {
-  if (typeof path !== "string") return "";
-  let lines: string[];
-  try {
-    lines = tailOf(path, 262144).split("\n");
-  } catch {
-    return "";
-  }
-  for (const line of lines.reverse()) {
-    if (!line.includes('"lastPrompt"')) continue;
-    try {
-      const prompt = string(JSON.parse(line).lastPrompt);
-      return prompt ? prompt.split(/\s+/).filter(Boolean).join(" ") : "";
-    } catch {
-      return "";
-    }
-  }
-  return "";
-}
-
 /** Returns the working directory of the session in data. */
 export const sessionCwd = (data: Data) => string(data?.workspace?.current_dir || null) ?? string(data?.cwd) ?? "";
-
-/** Returns the tokens to report for the status line in data, a null one
- * clearing it. A background session reports to the pane that started the
- * daemon, which may be showing a different session; $bg flags that, and it
- * leaves $cwd, where new tabs open, to the pane's own session. */
-export function statusTokens(
-  data: Data, pct: number, prompt: string, branch: string, home: string, ownPane: boolean,
-): Record<string, string | null> {
-  const cwd = sessionCwd(data);
-  return {
-    ...(ownPane ? { bg: null, cwd } : { bg: "bg" }),
-    ctx: `${pct}%`,
-    prompt,
-    model: string(data?.model?.display_name) ?? "",
-    dir: cwd.startsWith(`${home}/`) ? `~${cwd.slice(home.length)}` : cwd,
-    branch,
-  };
-}
-
-/** Returns the parameters that report the Claude session starting in data
- * to pane, or null if it has no session. seq orders the reports. */
-export function sessionReport(data: Data, pane: string, seq: number): object | null {
-  const id = data?.session_id;
-  if (!id || typeof id !== "string") return null;
-  return {
-    pane_id: pane, source: "herdr:claude", agent: "claude", seq, agent_session_id: id,
-    ...(typeof data.transcript_path === "string" && data.transcript_path ? { agent_session_path: data.transcript_path } : {}),
-    ...(typeof data.source === "string" && data.source ? { session_start_source: data.source } : {}),
-  };
-}
-
-/** Returns the role to report to a pane with role current, or null to
- * leave it: the one a resuming session last reported, or else main for a
- * pane that has none. */
-export function roleToReport(current: string | null, resuming: boolean, reported: string | null): string | null {
-  if (resuming && reported && reported !== current) return reported;
-  return current ? null : "main";
-}
-
-/** Returns the tokens to report for the Codex hook event in data, with its
- * session if known, the context usage in pct, or null, and branch. */
-export function codexTokens(
-  event: string, data: Data, session: { title?: string; model?: string } | undefined, pct: number | null, branch: string,
-): Record<string, string | null> {
-  const directory = data.cwd;
-  const prompt: string = data.prompt || (event === "SessionStart" ? (session?.title ?? "") : "");
-  const tokens: Record<string, string | null> = { bg: null, cwd: directory, dir: directory, branch };
-  if (prompt) tokens.prompt = prompt.split(/\s+/).filter(Boolean).join(" ").slice(0, 200);
-  if (session?.model) tokens.model = session.model;
-  if (pct !== null) tokens.ctx = `${pct}%`;
-  else if (event === "SessionStart") tokens.ctx = null;
-  return tokens;
-}
 
 /** Returns what to add to the context of a session resuming in the task
  * directory dir, with text being its instructions: one resumed without

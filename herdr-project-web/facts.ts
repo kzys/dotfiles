@@ -3,25 +3,18 @@
 // sources change them.
 
 import { type ReadonlySignal, type Signal, computed, createModel, signal } from "@preact/signals-core";
-import { type Queued, forgetAnswered } from "./agents/agents.ts";
+import type { Queued } from "./agents/agents.ts";
 import type { Ask } from "./ask/ask.ts";
 import type { BoardState } from "./pulls/board-store.ts";
 import type { PullCheck } from "./github/poll.ts";
-import type { Herdr } from "./herdr/backend.ts";
-import type { HookEvent } from "./agents/hooks.ts";
+import type { AppPane } from "./herdr/pane.ts";
 import type { ProjectRead } from "./project/project.ts";
-import { agentStates } from "./state.ts";
 import type { Found } from "./checks/watched.ts";
 
 export type FactValues = {
-  // Herdr's panes and workspaces, null while it can't be asked.
-  herdr: Herdr | null;
-  // How many times Herdr has been read, so that what failed asking it
-  // runs again on the next read, even one that read the same.
-  herdrReads: number;
-  // The terminals of the Herdr app's spaces, which herdr-core runs, as
-  // Herdr's panes, and whether they have been read yet.
-  appPanes: Herdr["panes"];
+  // The panes of the Herdr app's spaces, and whether they have been read
+  // yet.
+  appPanes: AppPane[];
   appRead: boolean;
   // How many times the Herdr app's spaces have changed, which herdr-core
   // tells as changes to the app's document.
@@ -38,8 +31,6 @@ export type FactValues = {
   // What the last check of the pull requests that didn't fail found, or
   // null before one.
   pulls: PullCheck | null;
-  // Each pane's last hook event.
-  hooks: ReadonlyMap<string, HookEvent>;
   // What the outbox holds, the board's state and the questions asked, as
   // they keep them.
   queued: Record<string, Queued[]>;
@@ -60,9 +51,7 @@ function put<T>(s: Signal<T>, value: T) {
  * which changes them together, with board, the board's state, which the
  * board changes. */
 export const Facts = createModel((board: ReadonlySignal<BoardState>) => {
-  const herdr = signal<Herdr | null>(null);
-  const herdrReads = signal(0);
-  const appPanes = signal<Herdr["panes"]>([]);
+  const appPanes = signal<AppPane[]>([]);
   const appRead = signal(false);
   const appSpacesChanged = signal(0);
   const found = signal<ReadonlyMap<string, Found>>(new Map());
@@ -70,32 +59,19 @@ export const Facts = createModel((board: ReadonlySignal<BoardState>) => {
   const projects = signal<ProjectRead[]>([]);
   const names = signal<[string, string | null][]>([]);
   const pulls = signal<PullCheck | null>(null);
-  const hooks = signal<ReadonlyMap<string, HookEvent>>(new Map());
   const queued = signal<Record<string, Queued[]>>({});
   const asks = signal<Ask[]>([]);
   return {
-    herdr, herdrReads, appPanes, appRead, appSpacesChanged, found, projectsChanged, projects, names, pulls, hooks, queued, board, asks,
+    appPanes, appRead, appSpacesChanged, found, projectsChanged, projects, names, pulls, queued, board, asks,
     /** All the facts' values, which change whenever any of them does. */
     all: computed((): FactValues => ({
-      herdr: herdr.value, herdrReads: herdrReads.value, appPanes: appPanes.value, appRead: appRead.value, appSpacesChanged: appSpacesChanged.value,
+      appPanes: appPanes.value, appRead: appRead.value, appSpacesChanged: appSpacesChanged.value,
       found: found.value, projectsChanged: projectsChanged.value, projects: projects.value, names: names.value,
-      pulls: pulls.value, hooks: hooks.value, queued: queued.value, board: board.value, asks: asks.value,
+      pulls: pulls.value, queued: queued.value, board: board.value, asks: asks.value,
     })),
 
-    /** Sets Herdr's panes and workspaces as read, forgetting the hook
-     * events of panes gone and permission requests answered since the
-     * last read. */
-    setHerdr(next: Herdr | null) {
-      const states = agentStates(herdr.peek()) ?? {};
-      let kept = forgetAnswered(hooks.peek(), states, agentStates(next) ?? states);
-      if (next && [...kept.keys()].some((pane) => !next.panes.some((q) => q.pane_id === pane)))
-        kept = new Map([...kept].filter(([pane]) => next.panes.some((q) => q.pane_id === pane)));
-      put(herdr, next);
-      herdrReads.value++;
-      hooks.value = kept;
-    },
     /** Sets the Herdr app's panes as read. */
-    setAppPanes(next: Herdr["panes"]) {
+    setAppPanes(next: AppPane[]) {
       put(appPanes, next);
       appRead.value = true;
     },
@@ -120,10 +96,6 @@ export const Facts = createModel((board: ReadonlySignal<BoardState>) => {
      * found. */
     setPulls(next: PullCheck | null) {
       put(pulls, next);
-    },
-    /** Sets pane's last hook event. */
-    setHook(pane: string, event: HookEvent) {
-      hooks.value = new Map(hooks.peek()).set(pane, event);
     },
     /** Sets what the outbox holds. */
     setQueued(next: Record<string, Queued[]>) {

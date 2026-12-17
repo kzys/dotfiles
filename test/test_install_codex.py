@@ -1,3 +1,4 @@
+import json
 import tomllib
 
 import pytest
@@ -54,3 +55,10 @@ def test_hooks_each_event_in_place_of_the_old_hook():
     assert updated['hooks']['Stop'] == [
         other, {'hooks': [{'type': 'command', 'command': '/x/agent-hook codex Stop', 'timeout': 10}]}]
     assert install_codex.add_hooks(updated, '/x/agent-hook') == updated
+
+
+def test_installs_hooks_without_any_before(tmp_path):
+    install_codex.install_hooks(tmp_path)
+    path = tmp_path / 'hooks.json'
+    assert set(json.loads(path.read_text())['hooks']) == set(install_codex.EVENTS)
+    assert path.stat().st_mode & 0o777 == 0o600

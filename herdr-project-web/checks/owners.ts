@@ -6,9 +6,9 @@ import { join } from "node:path";
 import type { Item } from "../project/inbox.ts";
 import { projectLabels, readReadme, roleNotes } from "../project/project.ts";
 
-// Who works on something: the project directory, the worktree in it, if
-// known, and the role of the agent, if known.
-export type Owner = { project: string; dir?: string | null; role?: string | null };
+// Who works on something: the project directory, and the role of the agent,
+// if known.
+export type Owner = { project: string; role?: string | null };
 
 // A project's notes: its directory, the role whose notes they are, or
 // null for README.md, and their text.

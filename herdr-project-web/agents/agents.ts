@@ -8,19 +8,18 @@
 import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { jsonBody, limit, only } from "../http.ts";
-import { canTake } from "../herdr/backend.ts";
-import type { HookEvent } from "./hooks.ts";
+import { canTake } from "../herdr/pane.ts";
 import { loadState, saveState } from "../statefile.ts";
 
 // A message, for the session in its pane when it was written, if known: a
 // later agent in that pane didn't ask for it.
 export type Queued = { id: string; text: string; at: number; session?: string };
 
-// Messages for a pane that is gone, as Herdr gives a moved pane a new id.
+// Messages for a pane that is gone.
 export type Undelivered = { pane: string; messages: Queued[] };
 
 // What the page shows of an agent, besides what Herdr says of it.
-export type AgentView = { queued: Queued[]; permission: { detail: string; at: number } | null };
+export type AgentView = { queued: Queued[] };
 
 /** Keeps messages for agents in path by pane, surviving restarts, and
  * sends them with send once ready, which looks at the pane again, says
@@ -123,24 +122,6 @@ export function undelivered(queued: Record<string, Queued[]>, sessions: Record<s
     const messages = all.filter((m) => !Object.hasOwn(sessions, pane) || (m.session && sessions[pane] && m.session !== sessions[pane]));
     return messages.length ? [{ pane, messages }] : [];
   });
-}
-
-/** Returns the permission an agent waits for, from its last hook event
- * and what Herdr says it is doing, or null. */
-export function permission(event: HookEvent | undefined, status: string | undefined): AgentView["permission"] {
-  if (status !== "blocked" || event?.event !== "PermissionRequest" || !event.detail) return null;
-  return { detail: event.detail, at: event.at };
-}
-
-/** Returns latest without the permission requests of panes that stopped
- * being blocked between statuses before and after: they were answered,
- * so a later prompt that blocks the agent is another one. */
-export function forgetAnswered(
-  latest: ReadonlyMap<string, HookEvent>, before: Record<string, string>, after: Record<string, string>,
-): ReadonlyMap<string, HookEvent> {
-  const kept = [...latest].filter(([pane, event]) =>
-    !(event.event === "PermissionRequest" && before[pane] === "blocked" && after[pane] !== "blocked"));
-  return kept.length === latest.size ? latest : new Map(kept);
 }
 
 /** Reports whether a request with these headers comes from the page

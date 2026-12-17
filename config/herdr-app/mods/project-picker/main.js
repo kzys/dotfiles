@@ -1,6 +1,5 @@
 // Picks a project, a session or, with props().inbox, what waits on the
-// user, from herdr-project-web on 127.0.0.1, and opens it in the Herdr
-// app, as herdr-project-picker does in a terminal. Type to filter; ↑/↓,
+// user, from herdr-project-web on 127.0.0.1, and opens it. Type to filter; ↑/↓,
 // Page Up/Down, ctrl+p/n move; Tab, shift+Tab, ctrl+f/b switch the agent
 // a new session starts; Enter opens; Esc closes. The selected row's notes
 // show on the right.
@@ -44,7 +43,7 @@ async function ask(method, path, body) {
 /** Returns the rows, starting the server through herdr-project, as for
  * agents, if it doesn't answer, and waiting up to 30 seconds for it. */
 async function load(inbox, cx) {
-  const path = `/picker?app=1${inbox ? "&inbox=1" : ""}`;
+  const path = `/picker${inbox ? "?inbox=1" : ""}`;
   try {
     return JSON.parse(await ask("GET", path));
   } catch {}
@@ -129,7 +128,7 @@ export default class ProjectPicker extends View {
     // Closing the dialog cancels its tasks, so it closes once opening is done.
     cx.spawn(async () => {
       try {
-        await ask("POST", "/picker/open", { row, agent, app: true });
+        await ask("POST", "/picker/open", { row, agent });
       } catch (e) {
         notify({ title: "Couldn't open it", body: String(e.message ?? e), level: "error" });
       } finally {

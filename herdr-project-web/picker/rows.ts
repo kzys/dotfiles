@@ -10,7 +10,8 @@ import { promisify } from "node:util";
 import { frontMatter } from "../project/frontmatter.ts";
 import { type Agent, AGENTS, isProject, newProject, quote } from "../agents/launch.ts";
 import { type CodexSession, codexContext, reportedRole, title, transcriptDir, transcripts } from "../agents/sessions.ts";
-import type { Herdr, OpenHerdr } from "../herdr/backend.ts";
+import type { AppOpener } from "../herdr/app.ts";
+import type { AppPane } from "../herdr/pane.ts";
 import { within } from "../paths.ts";
 import { readReadme, readmeName, roleNotes } from "../project/project.ts";
 import type { State } from "../state.ts";
@@ -21,15 +22,15 @@ export type Row = [string, string, string, string, string[]?];
 
 export type PaneRecord = { agent: string | null; workspace: string; cwd: string; pane: string; session: string; role: string };
 
-/** Returns the panes of herdr as the picker uses them. */
-export function paneRecords(herdr: Herdr | null): PaneRecord[] {
-  return (herdr?.panes ?? []).map((p) => ({
+/** Returns panes as the picker uses them. */
+export function paneRecords(panes: AppPane[]): PaneRecord[] {
+  return panes.map((p) => ({
     agent: p.agent ?? null,
     workspace: p.workspace_id,
     cwd: p.cwd ?? "",
     pane: p.pane_id,
     session: p.agent_session?.value ?? "",
-    role: p.tokens?.role ?? "",
+    role: p.role ?? "",
   }));
 }
 
@@ -122,7 +123,7 @@ export function choices(panes: PaneRecord[], projects: string, codex: CodexSessi
 
 // How inbox rows show where an item comes from.
 const SOURCES: Record<string, string> = {
-  you: "you", "?": "you?", maybe: "maybe", close: "close?", pr: "pr", slack: "slack", linear: "linear", ctx: "ctx", idle: "idle",
+  you: "you", "?": "you?", maybe: "maybe", close: "close?", pr: "pr", slack: "slack", linear: "linear",
 };
 const source = (mark: string) => SOURCES[mark] ?? mark;
 
@@ -225,31 +226,9 @@ export async function plan(
   return { workspace, directory, command };
 }
 
-/** Returns the agents' workspaces to name after the projects they work in,
- * by project directory, from herdr, skipping projects in done. projectOf
- * returns the project holding a directory, and nameOf its name, or "". */
-export function workspacesToName(
-  herdr: Herdr | null, done: Set<string>, projectOf: (cwd: string) => string | null, nameOf: (dir: string) => string,
-): { dir: string; workspace: string; name: string }[] {
-  const found = new Map<string, { dir: string; workspace: string; name: string }>();
-  for (const p of herdr?.panes ?? []) {
-    const dir = p.agent ? projectOf(p.tokens?.cwd || p.cwd || "") : null;
-    if (!dir || done.has(dir) || found.has(dir)) continue;
-    const name = nameOf(dir);
-    if (name) found.set(dir, { dir, workspace: p.workspace_id, name });
-  }
-  return [...found.values()];
-}
-
-/** Opens in Herdr what plan returned. */
-export async function open(planned: Plan, herdr: OpenHerdr) {
-  if ("focus" in planned) return void (await herdr.focus(planned.focus));
-  const { directory, command } = planned;
-  let { workspace } = planned;
-  let pane: string;
-  if (workspace) pane = await herdr.tab(workspace, directory);
-  else ({ workspace, pane } = await herdr.workspace(directory, readmeName(directory)));
-  // Without herdr-project, nothing else reports the title.
-  if (command.startsWith("claude attach ")) await herdr.title(workspace, directory);
-  await herdr.run(pane, command);
+/** Opens in the Herdr app what plan returned. */
+export async function open(planned: Plan, app: AppOpener) {
+  if ("focus" in planned) await app.focus(planned.focus);
+  else if (planned.workspace) await app.tab(planned.workspace, planned.directory, planned.command);
+  else await app.space(planned.directory, readmeName(planned.directory), planned.command);
 }

@@ -1,14 +1,11 @@
 // Finding the user's active Linear issues, by asking a headless Claude
-// session that has the Linear connector, and telling the user when one
-// starts waiting on them.
+// session that has the Linear connector.
 
 import { mkdirSync } from "node:fs";
-import { basename, dirname } from "node:path";
 import * as headless from "../headless.ts";
 import type { Item } from "../project/inbox.ts";
 import { type NotesText, type Owner, escapeRegExp, ownedItem, projectName, projectOf } from "./owners.ts";
 import { day } from "../day.ts";
-import { loadState, saveState } from "../statefile.ts";
 
 // The claude.ai connector the headless session needs.
 export const CONNECTOR = "Linear";
@@ -84,45 +81,6 @@ export function owner(issue: Issue, texts: NotesText[], prOwners: Record<string,
   return projectOf(pattern, issue.links, texts, prOwners);
 }
 
-// An ISO date, with a time and a zone if any.
-const ISO = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:[.,]\d+)?)?)?(Z|[+-]\d{2}(?::?\d{2})?)?$/;
-
-/** Returns when issue was last updated, in UTC to the second, however
- * Claude wrote it, if it is an ISO time. */
-export function updated(issue: Issue): string {
-  const m = ISO.exec(issue.updated_at);
-  if (!m) return issue.updated_at;
-  const [, date, h = "00", min = "00", s = "00", zone] = m;
-  const local = `${date}T${h}:${min}:${s}`;
-  if (!zone) return local;
-  // Date wants a zone like +05:00, not +05 or +0500.
-  const offset = zone === "Z" ? zone : `${zone.slice(0, 3)}:${zone.length > 3 ? zone.slice(-2) : "00"}`;
-  const at = new Date(`${local}${offset}`);
-  return Number.isNaN(at.getTime()) ? issue.updated_at : at.toISOString().slice(0, 19);
-}
-
-/** Returns the issues that started waiting on the user, or changed while
- * waiting, since old, the state remember returned last time. With no old
- * state there are none. */
-export function events(old: Record<string, string> | null, issues: Issue[]): Issue[] {
-  if (!old) return [];
-  return issues.filter((i) => i.waiting_on_me && old[i.identifier] !== updated(i));
-}
-
-/** Returns the state to compare the next issues with: old updated with
- * issues, so that one Claude leaves out once doesn't count as new when it
- * is back, without those last updated days days before now. */
-export function remember(old: Record<string, string> | null, issues: Issue[], now: Date, days = 30) {
-  const state: Record<string, string> = { ...old };
-  for (const i of issues) state[i.identifier] = updated(i);
-  const recent = (at: string) => {
-    const t = ISO.test(at) ? Date.parse(`${updated({ updated_at: at } as Issue)}Z`) : NaN;
-    // Keep what Claude wrote oddly, or it notifies every time.
-    return Number.isNaN(t) || t > now.getTime() - days * 86400_000;
-  };
-  return Object.fromEntries(Object.entries(state).filter(([, at]) => recent(at)));
-}
-
 /** Returns issues, those waiting on the user first, then the latest
  * updated. */
 function ordered(issues: Issue[]): Issue[] {
@@ -143,30 +101,19 @@ export function entries(issues: Issue[], owners: Record<string, Owner | null>) {
   });
 }
 
-/** Checks the Linear issues once with fetch: tells the user with notify
- * about those newly waiting on them since the state in path, saves the
- * new state there, and returns the rows of entries
- * and inbox items for the issues waiting on the user. texts are the
- * projects' notes, and prOwners the projects of pull requests by url. */
+/** Checks the Linear issues once with fetchIssues, run in stateDir, and
+ * returns the rows of entries and inbox items for the issues waiting on the
+ * user. texts are the projects' notes, and prOwners the projects of pull
+ * requests by url. */
 export async function poll(
-  notify: (title: string, body: string) => Promise<unknown>,
   texts: NotesText[],
-  path: string,
+  stateDir: string,
   prOwners: Record<string, Owner | null>,
   fetchIssues: (stateDir: string) => Promise<Issue[]> = fetch,
-  now = new Date(),
 ): Promise<{ rows: unknown[]; items: Item[] }> {
-  const kept = loadState(path);
-  const old = kept && typeof kept === "object" ? (kept as Record<string, string>) : null;
-  mkdirSync(dirname(path), { recursive: true });
-  const found = await fetchIssues(dirname(path));
+  mkdirSync(stateDir, { recursive: true });
+  const found = await fetchIssues(stateDir);
   const owners = Object.fromEntries(found.map((i) => [i.identifier, owner(i, texts, prOwners)]));
-  for (const i of events(old, found)) {
-    const project = owners[i.identifier];
-    const where = project ? ` (${basename(project.project)})` : "";
-    await notify(`Linear ${i.identifier}`, `${i.summary}${where}`).catch(() => {});
-  }
-  saveState(path, remember(old, found, now));
   const items = found
     .filter((i) => i.waiting_on_me)
     .map((i) => ownedItem(owners[i.identifier], "linear", `${i.identifier}: ${i.summary}`));

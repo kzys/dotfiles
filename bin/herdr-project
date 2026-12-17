@@ -5,12 +5,9 @@
 # server works out how; this replaces itself with what it says, so that
 # the agent is the pane's own process.
 #
-# herdr-project --watch [<org>...] runs that server in this pane, watching
+# herdr-project --watch [<org>...] runs that server in this terminal, watching
 # the user's open pull requests, in the given GitHub organizations if any,
 # with what else it watches: see herdr-project-web/server.ts.
-#
-# herdr-project --start-watch starts it in a new Herdr workspace named
-# watch, unless a pane already has it.
 #
 # herdr-project --background starts it in the background, unless it
 # runs. Starting an agent does that, and waits for it, if it isn't running.
@@ -29,7 +26,7 @@ case $1 in
         --unix-socket "$state/herdr-project/run/server.sock" \
         --data-urlencode "token=$token" --data-urlencode "text=$*" http://localhost/reply
     ;;
---watch | --start-watch | --background)
+--watch | --background)
     WATCH_TTY=$(tty 2>/dev/null) && export WATCH_TTY
     exec node --experimental-strip-types --disable-warning=ExperimentalWarning \
         "$here/../herdr-project-web/watch/main.ts" "$@"
@@ -44,7 +41,6 @@ ask() {
     script=$(curl --silent --fail-with-body --max-time 10 \
         --unix-socket "$state/herdr-project/run/server.sock" \
         --data-urlencode "cwd=$(pwd -P)" --data-urlencode "pid=$$" \
-        --data-urlencode "herdr=${HERDR_ENV:-}" --data-urlencode "workspace=${HERDR_WORKSPACE_ID:-}" \
         "$@" http://localhost/launch)
 }
 ask "$@"

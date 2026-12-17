@@ -13,7 +13,7 @@ test("lists pull requests waiting on me", () => {
     prNode(5, "e", { state: "MERGED", checks: "FAILURE" }),
     prNode(6, "f", { checks: "SUCCESS" }),
   ));
-  const owners = { [prs[0].url]: { project: "/p/a", dir: "/p/a/app" } };
+  const owners = { [prs[0].url]: { project: "/p/a" } };
   assert.deepEqual(waitingItems(prs, owners).map((i) => [i.project, i.text]), [
     ["/p/a", "app#1 checks failed: test: PR 1"],
     [null, "app#2 changes requested: PR 2"],
@@ -21,7 +21,7 @@ test("lists pull requests waiting on me", () => {
   ]);
 });
 
-test("draws the watcher's pane", () => {
+test("draws the watcher's screen", () => {
   assert.equal(screen("Pull requests", new Date(2026, 9, 16, 15, 4), ["a", "b"]), "Pull requests at 15:04\na\nb");
   assert.equal(screen("Pull requests", new Date(2026, 9, 16, 9, 5), []), "Pull requests at 09:05");
 });

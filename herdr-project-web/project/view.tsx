@@ -3,7 +3,7 @@
 
 import { useState } from "preact/hooks";
 import { FileSection } from "./files.tsx";
-import { FULL_AT, type Item, uniqueKeys } from "./inbox.ts";
+import { type Item, uniqueKeys } from "./inbox.ts";
 import { diffHref, fileHref, projectHref } from "../pages.ts";
 import { baseName } from "../paths.ts";
 import { agentCounts, projectSections, statusState } from "../pulls/pulls.ts";
@@ -18,8 +18,6 @@ const MARKS: Record<string, string> = {
   "?": "likely",
   maybe: "maybe",
   close: "close",
-  ctx: "context",
-  idle: "idle",
 };
 
 function Mark({ mark }: { mark: string }) {
@@ -40,8 +38,8 @@ function ItemRow({ item }: { item: Item }) {
 
 const agentUrl = (pane: string, action: string) => `/api/agents/${encodeURIComponent(pane)}/${action}`;
 
-/** Returns what the agent in pane waits for, if anything, its waiting
- * messages, and a button that focuses its pane. */
+/** Returns the messages waiting for the agent in pane, and a button that
+ * focuses it. */
 function AgentControls({ pane, view }: { pane: Pane; view: AgentView }) {
   const [error, setError] = useState<string | null>(null);
   const act = async (f: () => Promise<void>) => {
@@ -52,14 +50,8 @@ function AgentControls({ pane, view }: { pane: Pane; view: AgentView }) {
       setError((e as Error).message);
     }
   };
-  const asked = view.permission;
   return (
     <div class="agent-controls">
-      {asked && (
-        <div class="agent-permission">
-          <code>{asked.detail}</code>
-        </div>
-      )}
       {view.queued.map((m) => (
         <div key={m.id} class="agent-queued">
           <span class="text">{m.text}</span>
@@ -79,7 +71,7 @@ function AgentControls({ pane, view }: { pane: Pane; view: AgentView }) {
 }
 
 /** Returns the agent panes of a project, each with its role, what it is
- * doing and how full its context is, and what acts on it. */
+ * doing and what acts on it. */
 function PaneRow({ panes, agents }: { panes: Pane[]; agents: Record<string, AgentView> }) {
   if (!panes.length) return null;
   return (
@@ -90,7 +82,6 @@ function PaneRow({ panes, agents }: { panes: Pane[]; agents: Record<string, Agen
           <span key={p.id} class="pane" title={`${p.id} · ${p.status ?? "unknown"}`}>
             <span class={`pr-agent agent-${state}`}>{p.role ?? "agent"}</span>
             {p.title && <span class="pane-title">{p.title}</span>}
-            {p.ctx !== null && <span class={p.ctx >= FULL_AT ? "ctx ctx-full" : "ctx"}>{p.ctx}%</span>}
             {agents[p.id] && <AgentControls pane={p} view={agents[p.id]} />}
           </span>
         );
@@ -131,15 +122,8 @@ function ProjectCard({ project, agents }: { project: ProjectView; agents: Record
     } catch {}
   };
   return (
-    <section class={project.workspaces.length || project.items.length ? "card" : "card quiet"}>
+    <section class={project.items.length ? "card" : "card quiet"}>
       <header>
-        {project.workspaces
-          .filter((w) => w !== project.name)
-          .map((w) => (
-            <span key={w} class="workspace" title="Herdr workspace">
-              {w}
-            </span>
-          ))}
         <a class="name" href={projectHref(project.dir)}>
           {project.name}
         </a>
@@ -173,7 +157,7 @@ function DirName({ dir, name }: { dir: string; name: string }) {
 /** Returns what the filter looks for in project p itself. */
 function projectTexts(p: ProjectView): (string | null)[] {
   const wts = p.worktrees.flatMap((w) => [baseName(w.dir), w.subject]);
-  return [p.name, baseName(p.dir), p.title, ...p.workspaces, ...wts, ...p.files.map((f) => f.name), ...p.panes.map((a) => a.title ?? null)];
+  return [p.name, baseName(p.dir), p.title, ...wts, ...p.files.map((f) => f.name), ...p.panes.map((a) => a.title ?? null)];
 }
 
 /** Returns how many agents panes has, and how many are in each state. */
@@ -215,7 +199,7 @@ const lastActive = (p: ProjectView) => Math.max(0, ...p.files.map((f) => f.at));
 
 /** Returns the page listing the projects in state matching query, most
  * recently active first, each with its agents, what each works on, and
- * how many Herdr tabs it has. */
+ * how many tabs it has. */
 export function ProjectList({ state, query }: { state: State; query: string }) {
   const projects = state.projects
     .filter((p) => matches(query, ...projectTexts(p)))
@@ -268,7 +252,7 @@ export function ProjectView({ dir, state, query, now }: { dir: string; state: St
         <>
           <ProjectCard project={project} agents={state.controls ?? {}} />
           {projectSections(state.sections ?? [], project.dir).map((s) => (
-            <WatchSection key={s.title} section={s} query={query} agents={state.agents ?? null} now={now} />
+            <WatchSection key={s.title} section={s} query={query} now={now} />
           ))}
           {readme && <FileSection dir={dir} name={readme.name} at={readme.at} state={state} />}
         </>

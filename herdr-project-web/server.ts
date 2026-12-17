@@ -13,23 +13,18 @@ import { getRequestListener } from "@hono/node-server";
 import { Hono } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { type SSEStreamingApi, streamSSE } from "hono/streaming";
-import {
-  type AgentActions, type Queued, Outbox, fromPage, permission, routeAgents, undelivered,
-} from "./agents/agents.ts";
+import { type AgentActions, type Queued, Outbox, fromPage, routeAgents } from "./agents/agents.ts";
 import * as github from "./github/poll.ts";
 import * as pullSection from "./checks/github-section.ts";
 import { type PullChecked, PullRequests } from "./github/watch.ts";
 import { BoardStore, boardCards } from "./pulls/board-store.ts";
-import { type Herdr, canTake } from "./herdr/backend.ts";
-import { HerdrEvents } from "./herdr/events.ts";
-import { herdrClient, herdrSocket, readHerdr, tuiBackend } from "./herdr/tui.ts";
-import { type HookLog, hookServer, listenOn, speaker } from "./agents/hooks.ts";
+import { canTake } from "./herdr/pane.ts";
+import { hookServer, listenOn } from "./agents/hooks.ts";
 import { jsonBody, limit } from "./http.ts";
 import { ask as headlessAsk, connectors } from "./headless.ts";
 import * as linear from "./checks/linear.ts";
 import { notesTexts } from "./checks/owners.ts";
 import { NESTED_PATHS, PAGE_PATHS } from "./pages.ts";
-import { type PaneHerdr, checkPanes } from "./checks/panes.ts";
 import { type Checked, checkQueue } from "./checks/queues.ts";
 import { Schedule } from "./schedule.ts";
 import { batch } from "@preact/signals-core";
@@ -38,9 +33,9 @@ import { Facts, type FactValues } from "./facts.ts";
 import { AgentReports } from "./agents/agent-reports.ts";
 import { Asks, askees, summarizeAll } from "./ask/ask.ts";
 import { type AsksServer, routeAsks, routeReplies } from "./ask/routes.ts";
-import { Namer, reportTitle } from "./agents/naming.ts";
-import { everyPane, pageState } from "./page-state.ts";
-import { appBackend, appCommand, appHerdrPanes, appSpaces, claudeSessions } from "./herdr/app.ts";
+import { Namer } from "./agents/naming.ts";
+import { pageState } from "./page-state.ts";
+import { appCommand, appFocus, appReady, appSend, appSpaces, appStatusPanes, claudeSessions } from "./herdr/app.ts";
 import { CoreFeed } from "./herdr/core.ts";
 import { background } from "./picker/rows.ts";
 import { routeDiff } from "./diff/routes.ts";
@@ -53,7 +48,7 @@ import * as slack from "./checks/slack.ts";
 import { loadState, saveState } from "./statefile.ts";
 import { checkoutOf, linkCheckout, projectDirs, readProjects } from "./project/project.ts";
 import { type State, type Watched, agentStates } from "./state.ts";
-import { type Found, title, watchWorkspace, watchedFrom } from "./checks/watched.ts";
+import { watchedFrom } from "./checks/watched.ts";
 
 const here = import.meta.dirname;
 const home = homedir();
@@ -103,7 +98,6 @@ for (const f of bundle.outputFiles)
 
 const clients = new Set<SSEStreamingApi>();
 const logError = (e: unknown) => console.error("herdr-project-web:", e);
-const { ask, tryAsk } = herdrClient();
 
 // The columns the user moved pull requests to, and what came of asking
 // Copilot to review each.
@@ -119,19 +113,8 @@ function follow(source: { subscribe(listener: () => void): void }, set: () => vo
   source.subscribe(set);
 }
 
-// Herdr's panes and workspaces, read when its events say something
-// changed, and every minute, since panes' directories change without
-// events.
-const herdrReads = new Schedule(async () => {
-  const next = await readHerdr(tryAsk);
-  // Each agent's state is its own subscription, and a failed one
-  // subscribes again.
-  herdrEvents.update(next);
-  facts.setHerdr(next);
-}, { every: 60_000, onError: logError });
-const herdrEvents = new HerdrEvents(herdrSocket, () => herdrReads.refresh());
 // The checks, in the order the page shows what they found.
-const ORDER = ["Pull requests", "Panes", "Slack", "Linear"];
+const ORDER = ["Pull requests", "Slack", "Linear"];
 
 // The questions asked of every agent from the page, and their replies.
 const asks = new Asks(join(stateDir, "asks.json"));
@@ -143,22 +126,7 @@ const summaries = new Schedule(
   () => summarizeAll(asks, (prompt) => headlessAsk(stateDir, prompt, SUMMARY_SCHEMA, [], "answer")),
   { every: 3_600_000, start: !!orgs, onError: logError },
 );
-// Each pane's last hook event, kept as a fact.
-const hookEvents: HookLog = {
-  get: (pane) => facts.hooks.value.get(pane),
-  set: (pane, event) => facts.setHook(pane, event),
-  entries: () => facts.hooks.value.entries(),
-};
-const herdrTui = tuiBackend(ask, {
-  asking: (pane) => facts.hooks.value.get(pane)?.event === "PermissionRequest",
-  title: async (workspace, directory) => reportTitle(tryAsk, workspace, directory),
-});
-const herdrApp = appBackend();
-/** Returns the Backend that pane, as last read, is in. */
-const backendOf = (pane: string) => facts.appPanes.value.some((p) => p.pane_id === pane) ? herdrApp : herdrTui;
-const outbox = new Outbox(
-  join(stateDir, "outbox.json"), (pane, text) => backendOf(pane).send(pane, text), (pane) => backendOf(pane).ready(pane),
-);
+const outbox = new Outbox(join(stateDir, "outbox.json"), appSend, appReady);
 follow(outbox, () => facts.setQueued(outbox.all()));
 // The checkouts under ~/repos each project's agents went into, by project.
 const linksPath = join(stateDir, "checkouts.json");
@@ -171,7 +139,7 @@ const pageOf = (facts: FactValues) => pageState({
   ...facts,
   watched: watched(facts),
   acting: orgs
-    ? { queued: facts.queued, hooks: facts.hooks, board: boardCards(facts.pulls, facts.board), asks: facts.asks }
+    ? { queued: facts.queued, board: boardCards(facts.pulls, facts.board), asks: facts.asks }
     : null,
 });
 
@@ -185,7 +153,7 @@ function watched({ found, pulls }: FactValues): Watched | null {
 // ones while hc fails.
 new CoreFeed({
   terminals: (terminals) => {
-    facts.setAppPanes(appHerdrPanes(terminals, claudeSessions()));
+    facts.setAppPanes(appStatusPanes(terminals, claudeSessions()));
   },
   doc: (name) => {
     if (name === "herdr-app") facts.spacesChanged();
@@ -193,28 +161,6 @@ new CoreFeed({
   subscribed: () => facts.spacesChanged(),
   onError: logError,
 });
-
-const paneHerdr: PaneHerdr = {
-  list: async () => (await ask("pane.list")).panes,
-  read: async (id) => (await ask("pane.read", { pane_id: id, source: "recent", lines: 50 })).read.text,
-  run: herdrTui.send,
-};
-
-// Check the panes five minutes after each check ends, so that two never
-// tell an agent at once, keeping the last items when one fails.
-const PANE_INTERVAL = 300_000;
-new Schedule(async () => {
-  const at = new Date();
-  let lines: string[];
-  let items = facts.found.value.get("Panes")?.items ?? [];
-  try {
-    ({ lines, items } = await checkPanes(paneHerdr, projectRoot, join(stateDir, "panes.json"), at));
-  } catch (e) {
-    lines = [`Cannot check panes: ${String(e).split("\n")[0]}`];
-  }
-  const next = new Date(Date.now() + PANE_INTERVAL).toISOString();
-  facts.setFound("Panes", { title: "Panes", section: { title: "Panes", at: at.toISOString(), next, lines }, items });
-}, { every: PANE_INTERVAL, start: !!orgs, onError: logError });
 
 // The connected claude.ai connectors; the queues start together, so one
 // listing a minute serves both.
@@ -224,16 +170,13 @@ function connected(): Promise<Set<string> | null> {
   return listing[1];
 }
 
-/** Shows a Herdr notification asking for the user. */
-const notify = (title: string, body: string) => ask("notification.show", { title, body, sound: "request" });
-
 // Check Slack and Linear every half hour, in the background since Claude
 // takes a while, starting once the pull requests have been checked, whose
 // projects they use.
 const QUEUE_INTERVAL = 1_800_000;
 const queues: [string, string, (texts: ReturnType<typeof notesTexts>) => Promise<Checked>][] = [
-  ["Slack", slack.CONNECTOR, (texts) => slack.poll(notify, texts, join(stateDir, "slack.json"), pulls.latest()?.owners ?? {})],
-  ["Linear", linear.CONNECTOR, (texts) => linear.poll(notify, texts, join(stateDir, "linear.json"), pulls.latest()?.owners ?? {})],
+  ["Slack", slack.CONNECTOR, (texts) => slack.poll(texts, stateDir, pulls.latest()?.owners ?? {})],
+  ["Linear", linear.CONNECTOR, (texts) => linear.poll(texts, stateDir, pulls.latest()?.owners ?? {})],
 ];
 const queueChecks = queues.map(([title, connector, check]) => new Schedule(async () => {
   const names = await connected();
@@ -241,12 +184,7 @@ const queueChecks = queues.map(([title, connector, check]) => new Schedule(async
                                    facts.found.value.get(title) ?? null, () => new Date(), QUEUE_INTERVAL));
 }, { every: QUEUE_INTERVAL, start: false, onError: logError }));
 
-const prHerdr: github.PollHerdr = {
-  panes: paneHerdr.list,
-  notify: (title, body, sound) => ask("notification.show", { title, body, sound }),
-  run: paneHerdr.run,
-};
-// The terminal of the watcher's pane, which shows the pull requests.
+// The watcher's terminal, which shows the pull requests.
 let tty: number | null = null;
 try {
   if (orgs && process.env.HERDR_PROJECT_TTY) tty = openSync(process.env.HERDR_PROJECT_TTY, "w");
@@ -259,14 +197,14 @@ try {
 // fails.
 const PR_INTERVAL = 300_000;
 const pulls = new PullRequests(
-  () => github.poll(prHerdr, projectRoot, join(stateDir, "pull-requests.json"), orgs!),
+  () => github.poll(projectRoot, join(stateDir, "pull-requests.json"), orgs!),
   showPullCheck,
   { every: PR_INTERVAL, soon: 15_000, start: !!orgs, onError: logError },
 );
 let queuing = false;
 
-/** Shows a check of the pull requests: on the page, in the watcher's pane
- * and in what the user did with them. */
+/** Shows a check of the pull requests: on the page, on the watcher's
+ * terminal and in what the user did with them. */
 function showPullCheck({ at, error, last }: PullChecked) {
   const check = error ? null : last;
   const before = facts.found.value.get("Pull requests")?.items ?? [];
@@ -333,9 +271,9 @@ const hosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`]);
 
 const agentActions: AgentActions = {
   outbox,
-  known: (pane) => Object.hasOwn(agentStates(everyPane(facts.all.value)) ?? {}, pane),
-  session: (pane) => everyPane(facts.all.value)?.panes.find((p) => p.pane_id === pane)?.agent_session?.value,
-  focus: (pane) => backendOf(pane).focus(pane),
+  known: (pane) => Object.hasOwn(agentStates(facts.appPanes.value), pane),
+  session: (pane) => facts.appPanes.value.find((p) => p.pane_id === pane)?.agent_session?.value,
+  focus: appFocus,
 };
 
 const dotfiles = dirname(here);
@@ -343,7 +281,6 @@ const launcher = join(dotfiles, "bin/herdr-project");
 
 // What the picker's routes need.
 const picker: PickerServer = {
-  backend: (app) => app ? herdrApp : herdrTui,
   page: () => JSON.parse(last),
   projectRoot,
   launcher,
@@ -367,7 +304,7 @@ routeAgents(page, agentActions, (headers) => !!orgs && fromPage(headers, hosts))
 // questions, does, and only from the page.
 const asksServer: AsksServer = {
   asks,
-  askees: () => askees(everyPane(facts.all.value), (JSON.parse(last) as State).projects),
+  askees: () => askees(facts.appPanes.value, (JSON.parse(last) as State).projects),
   queue: (pane, text, session) => outbox.add(pane, text, session),
   changed: () => summaries.refresh(10_000),
 };
@@ -386,11 +323,11 @@ page.get("/api/events", (c) => streamSSE(c, async (stream) => {
   clients.delete(stream);
 }));
 // The files of the projects the page lists.
-routeFiles(page, { projectRoot, herdr: () => facts.herdr.value });
+routeFiles(page, { projectRoot });
 routeLearnings(page, reposRoot);
 // The page's diffs. Only requests from the page's origin may set a base.
 routeDiff(page, {
-  projectRoot, reposRoot, herdr: () => facts.herdr.value, bases: () => pulls.latest()?.bases ?? {},
+  projectRoot, reposRoot, bases: () => pulls.latest()?.bases ?? {},
 }, (headers) => fromPage(headers, hosts));
 // Also on the page's port, for the Herdr app's picker, which can't reach
 // the socket. Only requests from the page's origin may open a row.
@@ -407,8 +344,8 @@ const pageFd = Number(process.env.HERDR_PROJECT_PAGE_FD) || null;
 const socketFd = Number(process.env.HERDR_PROJECT_SOCKET_FD) || null;
 
 // Only this machine: the page shows private work.
-const namer = new Namer({ stateDir, projectRoot, tryAsk, spaces: () => appSpaces(), command: appCommand, onError: logError });
-facts.setProjects(readProjects(projectRoot, null, home, links), namer.names());
+const namer = new Namer({ stateDir, projectRoot, spaces: () => appSpaces(), command: appCommand, onError: logError });
+facts.setProjects(readProjects(projectRoot, home, links), namer.names());
 last = JSON.stringify(pageOf(facts.all.value));
 server.listen(pageFd ? { fd: pageFd } : { port, host: "127.0.0.1" }, () => console.log(`herdr-project-web on http://127.0.0.1:${port}/`));
 
@@ -425,15 +362,12 @@ function noteCheckout(dir: string | null, cwd: string) {
   projectsChanged();
 }
 
-const reports = new AgentReports({ home, projectRoot, dotfiles, stateDir, tryAsk, noteCheckout, projectsChanged, onError: logError });
+const reports = new AgentReports({ home, projectRoot, dotfiles, stateDir, noteCheckout, projectsChanged });
 
 // What follows from the facts, each when what it depends on changes.
 
-// The projects shown, read again when they may have changed, and when the
-// panes, whose workspaces keep closed ones shown, do.
-effect(() => [
-  facts.projectsChanged.value, (everyPane(facts.all.value)?.panes ?? []).map((p) => [p.workspace_id, p.cwd, p.foreground_cwd]),
-], () => facts.setProjects(readProjects(projectRoot, everyPane(facts.all.value), home, links), namer.names()), {
+// The projects shown, read again when they may have changed.
+effect(() => facts.projectsChanged.value, () => facts.setProjects(readProjects(projectRoot, home, links), namer.names()), {
   onError: logError,
 });
 
@@ -443,41 +377,22 @@ effect(() => JSON.stringify(pageOf(facts.all.value)), (next) => {
   for (const stream of clients) stream.writeSSE({ data: next }).catch(() => {});
 }, { onError: logError });
 
-// How much waits on the user, told to Herdr as it changes, and again on the
-// next change of anything when telling fails.
-effect(() => {
-  const workspace = watchWorkspace(process.env, facts.herdr.value);
-  const found = watched(facts.all.value);
-  return workspace && found ? { workspace, text: title(found.inbox) } : null;
-}, async (told) => {
-  if (!told) return;
-  const tokens = { title: told.text };
-  if (!(await tryAsk("workspace.report_metadata", { workspace_id: told.workspace, source: "watch", tokens }))) throw AGAIN;
-}, { retry: facts.all, onError: logError });
-
 // Only the watcher's server acts on agents and names their places.
 if (orgs) {
   // What waits for each agent, sent once it can take it, and again on the
   // next change of anything while some one that can could take is left:
   // not those for another session, which wait for the user.
   effect(() => {
-    const all = everyPane(facts.all.value);
-    const sessions = Object.fromEntries((all?.panes ?? []).map((p) => [p.pane_id, p.agent_session?.value ?? ""]));
-    const agents = Object.fromEntries((all?.panes ?? []).map((p) => [p.pane_id, p.agent ?? ""]));
-    return { states: agentStates(all) ?? {}, sessions, agents, queued: facts.queued.value };
+    const panes = facts.appPanes.value;
+    const sessions = Object.fromEntries(panes.map((p) => [p.pane_id, p.agent_session?.value ?? ""]));
+    const agents = Object.fromEntries(panes.map((p) => [p.pane_id, p.agent ?? ""]));
+    return { states: agentStates(panes), sessions, agents, queued: facts.queued.value };
   }, async ({ states, sessions, agents }) => {
     await outbox.deliver(states, agents);
     const takes = (pane: string) => (m: Queued) => !m.session || !sessions[pane] || m.session === sessions[pane];
     if (Object.entries(facts.queued.value).some(([pane, queued]) => canTake(states[pane], agents[pane]) && queued.some(takes(pane)))) {
       throw AGAIN;
     }
-  }, { retry: facts.all, onError: logError });
-  // Herdr's workspaces, after their projects' names, and again on the next
-  // change of anything while one couldn't be renamed.
-  effect(() => [
-    (facts.herdr.value?.panes ?? []).map((p) => [p.workspace_id, p.agent, p.tokens?.cwd || p.cwd]), facts.names.value,
-  ], async () => {
-    if (!(await namer.workspaces(facts.herdr.value))) throw AGAIN;
   }, { retry: facts.all, onError: logError });
   // The Herdr app's spaces, after their projects' names.
   effect(() => [facts.appSpacesChanged.value, facts.names.value], () => namer.appSpaces(), { onError: logError });
@@ -489,9 +404,7 @@ socket.onError((e, c) => (e instanceof HTTPException ? e.getResponse() : c.text(
 socket.post("/launch", limit((c) => c.text("arguments too long", 413)), async (c) =>
   c.text(reports.launch(new URLSearchParams(await c.req.text())))
 );
-socket.post("/statusline", limit(), async (c) =>
-  c.text(reports.statusReport(await jsonBody(c), await speaker(c.req.raw.headers)))
-);
+socket.post("/statusline", limit(), async (c) => c.text(reports.statusReport(await jsonBody(c))));
 socket.get("/sessions", (c) =>
   // The directories the agent's sessions ran in.
   c.json(c.req.query("agent") === "codex" ? codexSessionDirs(codexSessions()) : claudeSessionDirs())
@@ -508,7 +421,7 @@ routeReplies(socket, asksServer);
 
 // Only the watcher's server: hooks reach one server, like the checks.
 if (orgs) {
-  const hookListener = hookServer(hookEvents, undefined, reports.onHook, socket);
+  const hookListener = hookServer(reports.onHook, socket);
   if (socketFd) hookListener.listen({ fd: socketFd });
   // Run alone, as with npm start.
   else await listenOn(hookListener, join(stateDir, "run/server.sock"));

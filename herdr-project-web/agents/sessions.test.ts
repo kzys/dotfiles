@@ -43,12 +43,12 @@ test("finds a title before the tail it reads first", () => {
 });
 
 const report = (role: string) => ({ message: { content: [{
-  type: "tool_use", input: { command: `herdr pane report-metadata "$HERDR_PANE_ID" --source agent-notes --token role=${role}` },
+  type: "tool_use", input: { command: `hc label "$HC_TERMINAL_ID" role=${role}` },
 }] } });
 
 test("finds the role a session last reported", () => {
   const path = join(temp(), "s.jsonl");
-  writeFileSync(path, lines(report("first"), { message: "report-metadata" }, report("main")));
+  writeFileSync(path, lines(report("first"), { message: "hc label" }, report("main")));
   assert.equal(reportedRole(path), "main");
   assert.equal(reportedRole(join(temp(), "none.jsonl")), null);
 });
