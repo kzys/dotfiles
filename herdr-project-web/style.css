@@ -353,6 +353,8 @@ code { font-family: var(--mono); font-size: var(--normal); }
 }
 @media (max-width: 900px) {
   .readout { flex-basis: 100%; order: 1; }
+  /* Out of the flow, so that it leaves no gap, but still there to announce. */
+  .readout:has(> :empty) { position: absolute; }
 }
 .readout-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

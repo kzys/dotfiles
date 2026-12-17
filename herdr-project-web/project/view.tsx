@@ -260,7 +260,3 @@ export function ProjectView({ dir, state, query, now }: { dir: string; state: St
     </div>
   );
 }
-
-/** Reports whether item surely waits on the user: tagged [you] or
- * found by the watcher, not guessed or suggested. */
-export const pressing = (item: Item) => !["?", "maybe", "close"].includes(item.mark);
