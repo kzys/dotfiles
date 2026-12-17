@@ -32,7 +32,7 @@ main() {
     done
 
     # config/ mirrors ~/.config, so each name is both source and destination.
-    local -a config_files=(git/config git/ignore opencode/AGENTS.md opencode/tui.json foot/foot.ini herdr/config.toml herdr-app/mods/project-picker herdr-app/mods/incoming herdr-app/mods/toolbar herdr-app/layouts/mine.json herdr-app/keys.json)
+    local -a config_files=(git/config git/ignore opencode/AGENTS.md opencode/tui.json foot/foot.ini herdr-app/mods/project-picker herdr-app/mods/incoming herdr-app/mods/toolbar herdr-app/layouts/mine.json herdr-app/keys.json)
     for file in "${config_files[@]}"
     do
         link "$PWD/config/$file" "$HOME/.config/$file"
@@ -48,7 +48,7 @@ main() {
     # Claude reads the same house rules under its own name.
     link "$PWD/config/opencode/AGENTS.md" "$HOME/.claude/CLAUDE.md"
     "$PWD/install-claude.py"
-    if command -v herdr >/dev/null && command -v codex >/dev/null; then
+    if command -v codex >/dev/null; then
         "$PWD/install_codex.py"
     fi
 

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import type { NotesText, Owner } from "./owners.ts";
-import { type Conversation, entries, events, owner, poll, remember } from "./slack.ts";
+import { type Conversation, entries, owner, poll } from "./slack.ts";
 
 function conversation(channel_id: string, thread_ts: string, last_ts: string,
                       { waiting = false, links = [] as string[], done = false } = {}): Conversation {
@@ -29,46 +29,13 @@ test("finds the projects of Slack conversations", () => {
   assert.equal(owner(conversation("C1", "1.2(", "0"), [], {}), null);
 });
 
-test("reports Slack conversations waiting on me", () => {
-  const before = [conversation("C1", "1.0", "100", { waiting: true }), conversation("C2", "2.0", "100")];
-  assert.deepEqual(events(null, before), []);
-  const old = remember(null, before, 200);
-  const after = [conversation("C1", "1.0", "100", { waiting: true }),
-                 conversation("C2", "2.0", "150", { waiting: true }),
-                 conversation("C3", "3.0", "160", { waiting: true }),
-                 conversation("C4", "4.0", "170")];
-  assert.deepEqual(events(old, after).map((c) => c.channel_id), ["C2", "C3"]);
-  assert.deepEqual(remember(old, after, 100 + 7 * 86400 + 10), {
-    "C2/2.0": "150.000000", "C3/3.0": "160.000000", "C4/4.0": "170.000000" });
-  // However Claude writes the ts.
-  const kept = remember(null, [conversation("C1", "1.5", "1700000000.1", { waiting: true })], 1700000100);
-  assert.deepEqual(events(kept, [conversation("C1", "1.5", "1700000000.100000", { waiting: true })]), []);
-});
-
-test("doesn't notify again from what the Python watcher kept", () => {
-  const old = { "C0A/1792624947.336059": "1792624947.336059", "D9/": "1792600000.000000" };
-  assert.deepEqual(events(old, [conversation("C0A", "1792624947.336059", "1792624947.336059", { waiting: true }),
-                                conversation("D9", "", "1792600000", { waiting: true })]), []);
-});
-
 test("polls Slack", async () => {
   const dir = mkdtempSync(join(tmpdir(), "slack-"));
   mkdirSync(join(dir, "a"));
   writeFileSync(join(dir, "a/README.md"), "---\nname: alpha\n---\n");
   const texts: NotesText[] = [[join(dir, "a"), null, "thread C1 p15"]];
-  const runs = [[conversation("C1", "1.5", "10")],
-                [conversation("C1", "1.5", "20", { waiting: true }), conversation("C2", "", "5")]];
-  const calls: string[][] = [];
-  const notify = async (title: string, body: string) => calls.push([title, body]);
-  const state = join(dir, "state/slack.json");
-  const fetch = async () => runs.shift()!;
-
-  const first = await poll(notify, texts, state, {}, fetch);
-  assert.deepEqual(first.items, []);
-  assert.deepEqual((first.rows as { label: string; waiting: boolean; project: string | null }[])
-    .map((r) => [r.label, r.waiting, r.project]), [["#C1", false, "alpha"]]);
-  assert.deepEqual(calls, []);
-  const { rows, items } = await poll(notify, texts, state, {}, fetch);
+  const found = [conversation("C1", "1.5", "20", { waiting: true }), conversation("C2", "", "5")];
+  const { rows, items } = await poll(texts, join(dir, "state"), {}, async () => found);
   assert.deepEqual(items, [{ project: join(dir, "a"), role: null, mark: "slack", text: "Slack #C1: about 1.5" }]);
   assert.deepEqual(rows, [
     { label: "#C1", title: "about 1.5", url: "https://x.slack.com/archives/C1/p15",
@@ -76,7 +43,6 @@ test("polls Slack", async () => {
     { label: "#C2", title: "about ", url: "https://x.slack.com/archives/C2/p",
       waiting: false, done: false, project: null, projectDir: null },
   ]);
-  assert.deepEqual(calls, [["Slack #C1", "about 1.5 (a)"]]);
 });
 
 test("keeps done Slack conversations out of the way", () => {
@@ -84,7 +50,6 @@ test("keeps done Slack conversations out of the way", () => {
                  conversation("C2", "2.5", "1"), conversation("C3", "3.5", "1", { waiting: true })];
   assert.deepEqual(entries(found, {}).map((r) => [r.label, r.waiting, r.done]), [
     ["#C3", true, false], ["#C2", false, false], ["#C1", false, true]]);
-  assert.deepEqual(events(remember(null, [], 0), found).map((c) => c.channel_id), ["C3"]);
 });
 
 test("lists Slack conversations of a project after those waiting", () => {

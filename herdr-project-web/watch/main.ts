@@ -1,4 +1,4 @@
-// Runs herdr-project --watch, --start-watch, --background or --supervise.
+// Runs herdr-project --watch, --background or --supervise.
 
 import { main } from "./watch.ts";
 

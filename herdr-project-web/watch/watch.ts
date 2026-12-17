@@ -1,8 +1,8 @@
-// Running the server as the watcher, in a Herdr pane of its own or in the
-// background. This runs before there is a server to ask.
+// Running the server as the watcher, in a terminal or in the background.
+// This runs before there is a server to ask.
 
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
-import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, renameSync, rmSync, statSync, watch, writeFileSync } from "node:fs";
+import { type ChildProcess, spawn } from "node:child_process";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, renameSync, rmSync, statSync, watch } from "node:fs";
 import { type Server, connect, createServer } from "node:net";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -25,89 +25,18 @@ export function answers(path: string): Promise<boolean> {
   });
 }
 
-/** Returns the file that keeps the arguments of the watcher in Herdr pane
- * pane, one per line. Herdr restores the pane as a shell, and zshrc resumes
- * the watcher from it. */
-export const watcherFile = (pane: string, env: NodeJS.ProcessEnv) => join(stateDirOf(env), "watcher", pane);
-
-/** Records that the watcher runs in Herdr pane pane with args. */
-export function rememberWatcher(pane: string, args: string[], env: NodeJS.ProcessEnv) {
-  const path = watcherFile(pane, env);
-  mkdirSync(join(stateDirOf(env), "watcher"), { recursive: true });
-  writeFileSync(path, args.map((a) => `${a}\n`).join(""));
-}
-
-// A lock older than this was left by a process that died.
-const STALE_MS = 30_000;
-
-/** Calls f holding a lock on path, or does nothing if another process
- * holds it: shells starting together must not open a workspace each. */
-function locked<T>(path: string, f: () => T): T | false {
-  try {
-    if (Date.now() - statSync(path).mtimeMs > STALE_MS) rmSync(path, { force: true });
-  } catch {}
-  let fd: number;
-  try {
-    fd = openSync(path, "wx");
-  } catch {
-    return false;
-  }
-  try {
-    return f();
-  } finally {
-    closeSync(fd);
-    rmSync(path, { force: true });
-  }
-}
-
-type Run = (...args: string[]) => any;
-
-/** Starts the watcher in a new workspace named watch unless one exists or a
- * Herdr pane already has it, forgetting watcher panes that are gone, and
- * returns whether it did. herdr runs a herdr command, returning its parsed
- * output or raising with what it printed if it fails. The new workspace's
- * shell sees HERDR_PROJECT_WATCH and runs the watcher. */
-export function startWatcher(herdr: Run, env: NodeJS.ProcessEnv): boolean {
-  const state = stateDirOf(env);
-  const folder = join(state, "watcher");
-  mkdirSync(folder, { recursive: true });
-  return locked(join(state, "watcher.lock"), () => {
-    // A restore may bring back the workspace before its pane.
-    const { workspaces } = herdr("workspace", "list").result;
-    if (workspaces.some((w: { label?: string }) => w.label === "watch")) return false;
-    for (const pane of readdirSync(folder)) {
-      try {
-        herdr("pane", "get", pane);
-        return false;
-      } catch (e) {
-        // Other failures can't tell whether the pane is gone.
-        if (!String((e as Error).message).includes("pane_not_found")) throw e;
-        rmSync(join(folder, pane), { force: true });
-      }
-    }
-    const created = herdr("workspace", "create", "--label", "watch", "--cwd", env.HOME!, "--env", "HERDR_PROJECT_WATCH=1", "--no-focus");
-    rememberWatcher(created.result.root_pane.pane_id, [], env);
-    return true;
-  }) === true;
-}
-
-/** Returns env for the watcher in the background: without what tells it
- * of the pane and workspace that started it, which it doesn't run in. */
-export function backgroundEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const { HERDR_ENV: _, HERDR_PANE_ID: __, HERDR_WORKSPACE_ID: ___, WATCH_TTY: ____, ...rest } = env;
-  return rest;
-}
-
 /** Starts the watcher in the background, in a session of its own so that
  * the terminal that started it can close, writing its output to
  * watch.log, and returns at once. It leaves a server already running be. */
 function startBackground(env: NodeJS.ProcessEnv) {
   const state = stateDirOf(env);
   mkdirSync(state, { recursive: true });
+  // It doesn't show anything on the terminal that started it.
+  const { WATCH_TTY: _, ...rest } = env;
   const log = openSync(join(state, "watch.log"), "a");
   const args = [...NODE_FLAGS, join(import.meta.dirname, "main.ts"), "--watch"];
   spawn(process.execPath, args, {
-    cwd: env.HOME, detached: true, stdio: ["ignore", log, log], env: { ...backgroundEnv(env), HERDR_PROJECT_BACKGROUND: "1" },
+    cwd: env.HOME, detached: true, stdio: ["ignore", log, log], env: { ...rest, HERDR_PROJECT_BACKGROUND: "1" },
   }).unref();
   closeSync(log);
 }
@@ -273,13 +202,12 @@ function supervise() {
 }
 
 /** Runs the watcher for the pull requests in orgs on the sockets this
- * binds, the hooks' and the page's, in Herdr pane pane if not null,
- * showing the pull requests on the terminal tty if not null, unless a
- * server already runs. It hands the sockets to a supervisor, which runs
+ * binds, the hooks' and the page's, showing the pull requests on the
+ * terminal tty if not null, unless a server already runs. It hands the sockets to a supervisor, which runs
  * the server on them, and waits for it, passing on SIGTERM and SIGHUP;
  * Ctrl-C reaches both from the terminal. It can't keep the sockets
  * itself: Node would accept connections on them here. */
-async function runWatcher(orgs: string[], pane: string | null, tty: string | null) {
+async function runWatcher(orgs: string[], tty: string | null) {
   const env = process.env;
   if (!existsSync(join(WEB, "node_modules"))) {
     console.log(`herdr-project --watch needs its packages: run npm install in ${WEB}.`);
@@ -289,9 +217,6 @@ async function runWatcher(orgs: string[], pane: string | null, tty: string | nul
     setInterval(() => {}, 1 << 30);
     return;
   }
-  // A pane keeps its watcher file, and so its orgs, for when that server
-  // goes.
-  if (pane) rememberWatcher(pane, orgs, env);
   const bound = await bindSockets(socketOf(env), Number(env.PORT || 9000));
   if (!bound) {
     console.log(`herdr-project-web already runs, maybe in the background; see ${join(stateDirOf(env), "web.log")}.`);
@@ -307,41 +232,16 @@ async function runWatcher(orgs: string[], pane: string | null, tty: string | nul
   socket.close();
   page?.close();
   for (const signal of ["SIGTERM", "SIGHUP"] as const) process.on(signal, () => supervisor.kill("SIGTERM"));
-  process.on("SIGINT", () => {
-    if (pane) rmSync(watcherFile(pane, env), { force: true });
-  });
+  // The supervisor gets it too, and this waits for it.
+  process.on("SIGINT", () => {});
   supervisor.on("exit", (code) => process.exit(code ?? 0));
 }
 
-/** Returns what herdr prints for args, parsed, or raises with it. */
-function herdrCli(...args: string[]): any {
-  const out = execFileSync(process.env.HERDR_BIN_PATH || "herdr", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 20_000 });
-  return out.trim() ? JSON.parse(out) : {};
-}
-
-/** Runs herdr-project --watch [orgs...], --start-watch, --background or,
+/** Runs herdr-project --watch [orgs...], --background or,
  * from the watcher, --supervise. */
 export async function main(argv: string[]) {
   if (argv[0] === "--background") return startBackground(process.env);
   if (argv[0] === "--supervise") return supervise();
-  if (argv[0] === "--start-watch") {
-    // Another would take the socket from a server already running.
-    if (await answers(socketOf(process.env))) return;
-    try {
-      startWatcher((...args) => {
-        try {
-          return herdrCli(...args);
-        } catch (e) {
-          const { stdout, stderr } = e as { stdout?: string; stderr?: string };
-          throw new Error(`${stdout ?? ""}${stderr ?? ""}`);
-        }
-      }, process.env);
-    } catch {
-      process.exitCode = 1;
-    }
-    return;
-  }
-  const pane = process.env.HERDR_ENV === "1" ? process.env.HERDR_PANE_ID || null : null;
   // Node can't name its terminal, so it comes from the environment.
-  await runWatcher(argv.slice(1), pane, process.env.WATCH_TTY || null);
+  await runWatcher(argv.slice(1), process.env.WATCH_TTY || null);
 }

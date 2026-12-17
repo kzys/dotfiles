@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { appAgentTakes, spaceNames, appHerdrPanes, appOpener, appListedPanes, appPanes, appTerminals, claudeSessions, procParent, psParents, terminalSession } from "./app.ts";
+import { appAgentTakes, spaceNames, appStatusPanes, appOpener, appListedPanes, appPanes, appTerminals, claudeSessions, procParent, psParents, terminalSession } from "./app.ts";
 import { open } from "../picker/rows.ts";
 
 const terminal = (o: object) => ({
@@ -31,14 +31,14 @@ test("reads the panes of the app's spaces", () => {
   ], sessions), [
     { pane_id: "t1", workspace_id: "sp1", cwd: "/now", agent: "claude", agent_session: { value: "s1" } },
     { pane_id: "t2", workspace_id: "sp1", cwd: "/start", agent: null, agent_session: null },
-    { pane_id: "t5", workspace_id: "sp1", cwd: "/now", agent: "claude", agent_session: { value: "s1" }, tokens: { role: "reviewer" } },
+    { pane_id: "t5", workspace_id: "sp1", cwd: "/now", agent: "claude", agent_session: { value: "s1" }, role: "reviewer" },
   ].map((p) => ({ tab_id: undefined, agent_status: undefined, terminal_title: undefined, ...p })));
 });
 
-test("reads the agents of the app's spaces as Herdr's panes", () => {
+test("reads the agents of the app's spaces once they report a status", () => {
   const sessions = new Map([[10, "s1"]]);
   const labels = { "herdr.space": "sp1", "herdr.tab": "tb1" };
-  assert.deepEqual(appHerdrPanes([
+  assert.deepEqual(appStatusPanes([
     terminal({ labels, status: { app: "claude-code", state: "idle" }, foreground: { pid: 10, cwd: "/p/a" }, title: "Fix the board" }),
     terminal({ address: "t2", labels, status: null }),
     terminal({ address: "t3", labels: {}, status: { app: "codex", state: "working" } }),
@@ -72,13 +72,16 @@ test("opens rows with the app's commands", async () => {
   const opener = appOpener(async (name, args) => void ran.push([name, args]));
   await open({ focus: "t7" }, opener);
   await open({ workspace: "sp1", directory: "/p/a", command: "hp --agent claude" }, opener);
-  await open({ workspace: null, directory: mkdtempSync(join(tmpdir(), "app-")), command: "hp" }, opener);
+  const [unnamed, named] = [mkdtempSync(join(tmpdir(), "app-")), mkdtempSync(join(tmpdir(), "app-"))];
+  writeFileSync(join(named, "README.md"), "---\nname: short\n---\n");
+  await open({ workspace: null, directory: unnamed, command: "hp" }, opener);
+  await open({ workspace: null, directory: named, command: "hp" }, opener);
   assert.deepEqual(ran.slice(0, 2), [
     ["pane.focus", { terminal: "t7" }],
     ["tab.new", { space: "sp1", folder: "/p/a", argv: ["sh", "-c", "hp --agent claude"] }],
   ]);
-  assert.equal(ran[2][0], "space.new");
-  assert.deepEqual((ran[2][1] as any).argv, ["sh", "-c", "hp"]);
+  assert.deepEqual(ran[2], ["space.new", { folder: unnamed, argv: ["sh", "-c", "hp"] }]);
+  assert.deepEqual(ran[3], ["space.new", { folder: named, name: "short", argv: ["sh", "-c", "hp"] }]);
 });
 
 test("finds the Claude session in front, or run by what is in front", () => {

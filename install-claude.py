@@ -19,8 +19,7 @@ STATUSLINE = pathlib.Path(__file__).resolve().parent / 'bin' / 'claude-statuslin
 HOOK = pathlib.Path(__file__).resolve().parent / 'bin' / 'agent-hook'
 
 # Events agent-hook posts to herdr-project-web.
-HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'PermissionRequest', 'Notification', 'Stop',
-               'SessionEnd']
+HOOK_EVENTS = ['SessionStart', 'UserPromptSubmit', 'Stop', 'SessionEnd']
 
 # Hooks agent-hook replaces: Herdr's bundled Claude hook, which reports
 # background sessions to the pane that started them, and earlier ones of

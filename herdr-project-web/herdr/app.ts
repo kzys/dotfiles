@@ -1,13 +1,12 @@
-// The Herdr app, whose terminals herdr-core runs, beside Herdr: reading
-// its panes and agents with hc, and opening the picker's rows with
-// herdr-app commands.
+// The Herdr app, whose terminals herdr-core runs: reading its panes and
+// agents with hc, and opening the picker's rows with herdr-app commands.
 
 import { execFile, execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { type Backend, type Herdr, type OpenHerdr, canTake } from "./backend.ts";
+import { type AppPane, canTake } from "./pane.ts";
 
 // herdr-core names some agents by their app, not their command.
 const AGENTS: Record<string, string> = { "claude-code": "claude" };
@@ -87,20 +86,14 @@ export function terminalSession(
   return undefined;
 }
 
-/** Returns the role an agent in terminal, as hc get describes it, reported
- * with hc label, as Herdr's panes have it in their tokens, if any. */
-const roleTokens = (terminal: any): { tokens?: Record<string, string> } =>
-  terminal.labels?.role ? { tokens: { role: terminal.labels.role } } : {};
-
 /** Returns the panes among terminals, as hc get describes them, that show
- * in a space of the Herdr app, as Herdr describes its panes, each an agent
- * if agentOf names its app. sessions maps the process IDs of running
+ * in a space of the Herdr app, each an agent if agentOf names its app. sessions maps the process IDs of running
  * Claude sessions to their IDs, as for terminalSession with parent;
  * herdr-core doesn't know sessions, and knows roles only as labels. */
 function spacePanes(
   terminals: any[], agentOf: (terminal: any) => string | undefined, sessions: Map<number, string>,
   parent: (pid: number) => number | null,
-): Herdr["panes"] {
+): AppPane[] {
   return terminals.filter((t) => t.state === "live" && t.labels?.["herdr.space"]).map((t) => {
     const app = agentOf(t);
     const agent = app ? (AGENTS[app] ?? app) : null;
@@ -113,17 +106,17 @@ function spacePanes(
       agent_status: t.status?.state,
       agent_session: agent === "claude" ? { value: terminalSession(t, sessions, parent) ?? "" } : null,
       terminal_title: t.title || undefined,
-      ...roleTokens(t),
+      ...(t.labels.role ? { role: t.labels.role } : {}),
     };
   });
 }
 
 /** Returns the panes among terminals, each as hc get describes it with the
- * agent hc ls reports, as spacePanes does. Unlike appHerdrPanes, a
+ * agent hc ls reports, as spacePanes does. Unlike appStatusPanes, a
  * terminal is an agent as soon as hc ls says so. */
 export function appListedPanes(
   terminals: any[], sessions: Map<number, string>, parent: (pid: number) => number | null = procParent,
-): Herdr["panes"] {
+): AppPane[] {
   return spacePanes(terminals, (t) => t.agent, sessions, parent);
 }
 
@@ -143,16 +136,16 @@ export async function appTerminals(run: Json = json, all = false): Promise<any[]
 
 /** Returns the panes of the Herdr app's spaces on this machine, as
  * appListedPanes does. */
-export async function appPanes(run: Json = json, sessions = claudeSessions()): Promise<Herdr["panes"]> {
+export async function appPanes(run: Json = json, sessions = claudeSessions()): Promise<AppPane[]> {
   return appListedPanes(await appTerminals(run), sessions);
 }
 
 /** Returns the panes among terminals, as appTerminals reads them, as
- * spacePanes does, so that their agents count as Herdr's do. A terminal is
- * an agent only while its program reports a status. */
-export function appHerdrPanes(
+ * spacePanes does. A terminal is an agent only while its program reports a
+ * status. */
+export function appStatusPanes(
   terminals: any[], sessions: Map<number, string>, parent: (pid: number) => number | null = procParent,
-): Herdr["panes"] {
+): AppPane[] {
   return spacePanes(terminals, (t) => t.status?.app, sessions, parent);
 }
 
@@ -192,44 +185,41 @@ export type AppCommand = (name: string, args: object) => Promise<any>;
 /** Runs a Herdr app command, as AppCommand describes, with herdr-app do. */
 export const appCommand: AppCommand = (name, args) => json("herdr-app", ["do", name, JSON.stringify(args)]);
 
-/** Returns how open opens rows in the Herdr app, with command running its
- * commands. The app starts a terminal with its program rather than typing
- * one into a shell, so a new tab or space is only made once run says what
- * runs in it. */
-export function appOpener(command: AppCommand = appCommand): OpenHerdr {
-  const pending = new Map<string, [string, object]>();
-  const later = (name: string, args: object) => {
-    const id = `pending-${pending.size + 1}`;
-    pending.set(id, [name, args]);
-    return id;
-  };
+/** How the picker opens a row in the Herdr app: focusing the pane it runs
+ * in, or running line in a new tab of space, or in a new space named name,
+ * if not null, with folder as its directory. */
+export type AppOpener = {
+  focus: (pane: string) => Promise<unknown>;
+  tab: (space: string, folder: string, line: string) => Promise<unknown>;
+  space: (folder: string, name: string | null, line: string) => Promise<unknown>;
+};
+
+/** Returns the Herdr app as an AppOpener, with command running its
+ * commands. */
+export function appOpener(command: AppCommand = appCommand): AppOpener {
+  const argv = (line: string) => ["sh", "-c", line];
   return {
     focus: (pane) => command("pane.focus", { terminal: pane }),
-    tab: async (space, folder) => later("tab.new", { space, folder }),
-    workspace: async (folder, name) => ({ workspace: "", pane: later("space.new", { folder, ...(name ? { name } : {}) }) }),
-    // Spaces are named from README.md when made, and tabs need no title.
-    title: async () => {},
-    run: async (pane, line) => {
-      const made = pending.get(pane);
-      if (!made) throw new Error(`no tab or space to run in: ${pane}`);
-      pending.delete(pane);
-      return command(made[0], { ...made[1], argv: ["sh", "-c", line] });
-    },
+    tab: (space, folder, line) => command("tab.new", { space, folder, argv: argv(line) }),
+    space: (folder, name, line) => command("space.new", { folder, ...(name ? { name } : {}), argv: argv(line) }),
   };
 }
 
-/** Returns the Herdr app as a Backend, reading its terminals with hc. */
-export function appBackend(): Backend {
-  const run = (command: string, args: string[]) => promisify(execFile)(command, args, { timeout: 10_000 });
-  return {
-    async ready(terminal) {
-      const now = await json("hc", ["get", terminal, "--json"]);
-      return appAgentTakes(now) ? (terminalSession(now, claudeSessions()) ?? "") : null;
-    },
-    // Text starting with "-" would be read as an option.
-    send: async (terminal, text) => void (await run("hc", ["send", terminal, "--", text])),
-    focus: (terminal) => run("herdr-app", ["do", "agent.focus", "--terminal", terminal]),
-    panes: () => appPanes(),
-    opener: () => appOpener(),
-  };
+const run = (command: string, args: string[]) => promisify(execFile)(command, args, { timeout: 10_000 });
+
+/** Returns the session in terminal, "" if unknown, if it runs an agent that
+ * can take a message right now, as appAgentTakes says, or else null. Text
+ * sent to anything else could answer a prompt, or run in a shell. */
+export async function appReady(terminal: string): Promise<string | null> {
+  const now = await json("hc", ["get", terminal, "--json"]);
+  return appAgentTakes(now) ? (terminalSession(now, claudeSessions()) ?? "") : null;
 }
+
+/** Types text into terminal and presses Enter. */
+export async function appSend(terminal: string, text: string) {
+  // Text starting with "-" would be read as an option.
+  await run("hc", ["send", terminal, "--", text]);
+}
+
+/** Brings terminal to the front. */
+export const appFocus = (terminal: string) => run("herdr-app", ["do", "agent.focus", "--terminal", terminal]);

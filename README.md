@@ -49,20 +49,19 @@ Choose an agent explicitly; Claude is the default:
 ```sh
 hp --agent codex
 hp --agent codex --resume <session-id>
-herdr-project-picker
 cdc --agent codex
 ```
 
-The picker and prefix+w shortcut list Claude and Codex sessions together,
+The Herdr app's project picker lists Claude and Codex sessions together,
 newest first, labeled with their agent. Selecting a saved session resumes it
 with its own agent; selecting a running session focuses its pane. Left and
-right switch the agent a new session starts with. prefix+i lists what waits
-on you instead. Other `hp` arguments pass through to the selected agent. Use
-`--` before arguments that should bypass `hp`'s parser.
+right switch the agent a new session starts with. Other `hp` arguments pass
+through to the selected agent. Use `--` before arguments that should bypass
+`hp`'s parser.
 
-Run `./install_codex.py` (Python 3.11+) once to install Herdr's Codex session
-integration and bin/agent-hook; `install.sh` also does this when both CLIs are
-available. In Codex, use `/hooks` to review and trust the installed hooks.
+Run `./install_codex.py` (Python 3.11+) once to install bin/agent-hook;
+`install.sh` also does this when Codex is available. In Codex, use `/hooks` to
+review and trust the installed hooks.
 `codex/config.toml` holds reusable Codex preferences, which the installer
 merges into `~/.codex/config.toml`, preserving app settings. Run
 `./install_codex.py --config-only` to apply just preferences, and restart Codex
@@ -74,8 +73,7 @@ to load them.
 with a toolbar at the top of the sidebar: Start sends what you type to the
 router, `herdr-router`, which gives it to an open project or starts a new
 one (see `ROUTER.md`); Projects and Inbox open the `project-picker` mod,
-the picker drawn by the app, which reads rows from the server on
-127.0.0.1:9000 and opens them in the app instead of Herdr.
+which reads rows from the server on 127.0.0.1:9000.
 
 The app doesn't notice edits made through those links, so after editing a
 mod here, switch layouts away and back (Ctrl+Shift+L) to reload it.
@@ -103,11 +101,9 @@ until that is merged, else the default branch.
 Clicking a line number in a diff comments on that line, and the comments go to
 the agent you choose as one message. It is typed in once the agent is idle, or,
 for Claude Code, which takes what is typed into its turn, also while it works;
-never while it is blocked on a prompt or Herdr doesn't know its state.
+never while it is blocked on a prompt or its state isn't known.
 
-`hp` and the picker start the server in the background when it isn't running;
-in the Herdr TUI, shells also start it in a pane of the `watch` workspace if
-nothing runs it. Either needs Node 22.13 or later and its packages:
+The server needs Node 22.13 or later and its packages:
 
 ```
 cd herdr-project-web && npm install

@@ -13,13 +13,13 @@ test("gives a resumed session in a project its instructions again", async () => 
   let changes = 0;
   const reports = new AgentReports({
     home: root, projectRoot, dotfiles: dirname(dirname(import.meta.dirname)), stateDir: join(root, "state"),
-    tryAsk: async () => null, noteCheckout: () => {}, projectsChanged: () => changes++, onError: () => {},
+    noteCheckout: () => {}, projectsChanged: () => changes++,
   });
-  const resumed = await reports.onHook(null, { agent: "claude", event: "SessionStart" }, { source: "resume", cwd: join(project, "wt") });
+  const resumed = await reports.onHook({ agent: "claude", event: "SessionStart" }, { source: "resume", cwd: join(project, "wt") });
   assert.match(resumed, new RegExp(`its task's directory is \`${project}\``));
   // Only resumed Claude sessions in a project, but every event may have changed the projects.
-  assert.equal(await reports.onHook(null, { agent: "claude", event: "SessionStart" }, { source: "startup", cwd: project }), "");
-  assert.equal(await reports.onHook(null, { agent: "claude", event: "SessionStart" }, { source: "resume", cwd: root }), "");
-  assert.equal(await reports.onHook(null, { agent: "codex", event: "Stop" }, { cwd: project }), "");
+  assert.equal(await reports.onHook({ agent: "claude", event: "SessionStart" }, { source: "startup", cwd: project }), "");
+  assert.equal(await reports.onHook({ agent: "claude", event: "SessionStart" }, { source: "resume", cwd: root }), "");
+  assert.equal(await reports.onHook({ agent: "codex", event: "Stop" }, { cwd: project }), "");
   assert.equal(changes, 4);
 });

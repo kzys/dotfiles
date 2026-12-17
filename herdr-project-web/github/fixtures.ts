@@ -1,12 +1,10 @@
 // What the tests of this directory share: pull requests as GitHub's search
-// returns them, checkouts, temporary directories and a stand-in Herdr.
+// returns them, checkouts and temporary directories.
 
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { HerdrPane } from "../checks/panes.ts";
-import type { PollHerdr } from "./poll.ts";
 
 export function prNode(number: number, branch: string, {
   state = "OPEN", checks = null as string | null, failed = [] as string[], review = null as string | null,
@@ -34,12 +32,3 @@ export function gitCheckout(path: string, branch: string, remote = "git@github.c
 }
 
 export const tmp = () => mkdtempSync(join(tmpdir(), "herdr-project-web-"));
-
-// Returns Herdr with panes, keeping what it is told to do in calls.
-export function fakeHerdr(panes: () => HerdrPane[], calls: unknown[][]): PollHerdr {
-  return {
-    panes: async () => panes(),
-    notify: async (...args) => void calls.push(["notify", ...args]),
-    run: async (...args) => void calls.push(["run", ...args]),
-  };
-}

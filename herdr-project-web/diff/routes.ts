@@ -3,7 +3,6 @@
 // its pull request.
 
 import type { Hono } from "hono";
-import type { Herdr } from "../herdr/backend.ts";
 import { highlightDiff, highlightLines } from "./highlight.ts";
 import { jsonBody, limit, only } from "../http.ts";
 import { openProjects } from "../project/project.ts";
@@ -17,20 +16,16 @@ import { type PullBases, changedSince, checkoutDirs, fileLines, setBase, worktre
 export type DiffServer = {
   projectRoot: string;
   reposRoot: string;
-  // Herdr's panes and workspaces as last read, whose workspaces keep closed
-  // projects listed.
-  herdr: () => Herdr | null;
   // The bases of the pull requests found, which their branches compare with.
   bases: () => PullBases;
 };
 
 /** Returns the worktrees the page lists, the only ones the routes serve:
- * those in the projects that are open or still have a workspace in herdr,
- * and the checkouts in reposRoot, where some tasks work on their
- * branches. */
+ * those in the open projects, and the checkouts in reposRoot, where some
+ * tasks work on their branches. */
 function listedWorktrees(server: DiffServer): string[] {
   return [
-    ...openProjects(server.projectRoot, server.herdr()).flatMap(([dir]) => worktreeDirs(dir)),
+    ...openProjects(server.projectRoot).flatMap(([dir]) => worktreeDirs(dir)),
     ...checkoutDirs(server.reposRoot),
   ];
 }

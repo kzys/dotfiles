@@ -26,10 +26,6 @@ const SOFT = /^(?:optional(?:ly)?|offers?)\b|\b(?:if|unless) (?:the )?user (?:wa
 // Untagged items starting with these say nothing waits.
 const SETTLED = ["none", "nothing", "done", "[x]"];
 
-// How full an agent's context is when it should hand over to a new
-// session, in percent.
-export const FULL_AT = 80;
-
 // The order of marks in the inbox, most pressing first.
 const ORDER: Record<string, number> = { you: 0, "?": 1, maybe: 2, close: 3 };
 
@@ -92,14 +88,12 @@ export const rank = (item: Item) => ORDER[item.mark] ?? ORDER["?"];
  * notes are [role, text] pairs, followed by watched, the watcher's items for it,
  * the most pressing first. If the watcher found nothing, it also
  * suggests closing the project when every open role looks finished, or
- * else each role that does. A closed project has none. */
+ * else each role that does. */
 export function projectItems(
   directory: string,
-  closed: boolean,
   notes: [string, string][],
   watched: Item[] = [],
 ): Item[] {
-  if (closed) return [];
   const open = notes.filter(([, t]) => !roleClosed(t));
   const items: Item[] = [];
   for (const [role, text] of open) {

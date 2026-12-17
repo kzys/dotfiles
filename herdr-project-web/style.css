@@ -119,7 +119,7 @@ main {
 }
 .card .name { font-weight: 600; }
 .card a.name:hover { color: var(--accent); }
-/* Projects with no workspace and nothing waiting on the user. */
+/* Projects with nothing waiting on the user. */
 .card.quiet .name { font-weight: 400; color: var(--muted); }
 .card > header:last-child, .card > .wt-links:last-child { border-bottom: 0; }
 .workspace {
@@ -129,8 +129,6 @@ main {
   font: 500 var(--small)/20px var(--sans);
   text-transform: uppercase;
 }
-.card .workspace + .name { font-weight: 400; color: var(--muted); }
-.card .workspace + .name::before { content: "· "; }
 .card .title {
   flex: 1;
   min-width: 0;
@@ -164,15 +162,12 @@ main {
 .pane .pr-agent, .agent-counts .pr-agent, .sent-note .pr-agent, .agent-titles .pr-agent { color: var(--muted); font-size: var(--normal); text-transform: none; }
 .pane .pr-agent.agent-blocked, .agent-counts .pr-agent.agent-blocked, .sent-note .pr-agent.agent-blocked, .agent-titles .pr-agent.agent-blocked { color: var(--red); }
 .agent-counts { display: flex; gap: var(--space-4); font-size: var(--normal); color: var(--muted); }
-.ctx { font: var(--normal) var(--mono); color: var(--muted); }
-.ctx-full { color: var(--red); font-weight: 600; }
 .pane-title { font-size: var(--normal); color: var(--fg); }
 .card > .panes:last-child { border-bottom: 0; }
 .pane { flex-wrap: wrap; flex-basis: 100%; }
 .agent-controls { flex-basis: 100%; display: grid; gap: var(--space-2); }
-.agent-queued, .agent-permission { display: flex; align-items: baseline; gap: var(--space-3); }
-.agent-queued .text, .agent-permission code { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.agent-permission code { color: var(--red); font: var(--normal) var(--mono); }
+.agent-queued { display: flex; align-items: baseline; gap: var(--space-3); }
+.agent-queued .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .agent-error { margin: 0; color: var(--red); }
 
 /* A project's worktrees, each linked to its diff. */

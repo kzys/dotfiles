@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Install Codex preferences and Herdr/sidebar metadata hooks.
+"""Install Codex preferences and the hooks that tell herdr-project-web of
+its sessions.
 
 Codex also writes app settings and local state to config.toml, so merge
 the preferences instead of linking the whole file into this repository.
@@ -10,7 +11,6 @@ import json
 import os
 import re
 import shlex
-import subprocess
 import tempfile
 import tomllib
 from pathlib import Path
@@ -74,6 +74,17 @@ def add_hooks(settings, command):
     return {**settings, 'hooks': hooks}
 
 
+def install_hooks(home):
+    path = home / 'hooks.json'
+    settings = json.loads(path.read_text()) if path.exists() else {}
+    updated = add_hooks(settings, shlex.quote(str(HOOK)))
+    if updated != settings:
+        tmp = path.with_suffix('.json.tmp')
+        tmp.write_text(json.dumps(updated, indent=2) + '\n')
+        tmp.chmod(path.stat().st_mode if path.exists() else 0o600)
+        tmp.replace(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config-only', action='store_true',
@@ -83,16 +94,7 @@ def main():
     install_config(home)
     if args.config_only:
         return
-    subprocess.run([os.environ.get('HERDR_BIN_PATH', 'herdr'),
-                    'integration', 'install', 'codex'], check=True)
-    path = home / 'hooks.json'
-    settings = json.loads(path.read_text())
-    updated = add_hooks(settings, shlex.quote(str(HOOK)))
-    if updated != settings:
-        tmp = path.with_suffix('.json.tmp')
-        tmp.write_text(json.dumps(updated, indent=2) + '\n')
-        tmp.chmod(path.stat().st_mode)
-        tmp.replace(path)
+    install_hooks(home)
 
 
 if __name__ == '__main__':

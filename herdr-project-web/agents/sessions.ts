@@ -53,9 +53,6 @@ function tail(path: string, bytes: number): [string, number] {
   }
 }
 
-/** Returns the last bytes of the file at path. */
-export const tailOf = (path: string, bytes: number) => tail(path, bytes)[0];
-
 /** Returns the title of the session in transcript: the one it was renamed
  * to, the one claude generated, or else its first prompt on one line, cut
  * to 60 characters. Returns "" if there is none. Reads only the last tail
@@ -80,13 +77,13 @@ export function title(transcript: string, bytes = TAIL): string {
   return String(prompt).split(/\s+/).filter(Boolean).join(" ").slice(0, 60);
 }
 
-// How an agent reports its role, which names its notes file, to Herdr. Any
-// command with this text counts, even one that only greps for it; a wrong
-// role at worst shows the wrong notes, or all of them.
-const REPORT = /report-metadata\s+"?\$\{?HERDR_PANE_ID\}?"?.*--token role=([A-Za-z0-9_-]+)/;
+// How an agent reports its role, which names its notes file. Any command
+// with this text counts, even one that only greps for it; a wrong role at
+// worst shows the wrong notes, or all of them.
+const REPORT = /hc label\s+"?\$\{?HC_TERMINAL_ID\}?"?.*\brole=([A-Za-z0-9_-]+)/;
 
 /** Returns the role the session in transcript last reported for its own
- * pane, or null. */
+ * terminal, or null. */
 export function reportedRole(transcript: string): string | null {
   let text: string;
   try {
@@ -96,7 +93,7 @@ export function reportedRole(transcript: string): string | null {
   }
   let role: string | null = null;
   for (const line of text.split("\n")) {
-    if (!line.includes("report-metadata")) continue;
+    if (!line.includes("hc label")) continue;
     let content: unknown;
     try {
       content = JSON.parse(line).message.content;

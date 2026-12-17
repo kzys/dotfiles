@@ -1,10 +1,10 @@
 // A project in ~/project: what its files say, the checkouts it works in,
-// and where Herdr's panes show it at work.
+// and where the Herdr app's panes show it at work.
 
 import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
 import { frontMatter } from "./frontmatter.ts";
-import type { Herdr } from "../herdr/backend.ts";
+import type { AppPane } from "../herdr/pane.ts";
 import { type Item, projectItems } from "./inbox.ts";
 import { isProject } from "../agents/launch.ts";
 import { within } from "../paths.ts";
@@ -14,7 +14,7 @@ import { isCheckout, lastSubject, worktreeDirs } from "./worktrees.ts";
 // can say.
 export type Worktree = { dir: string; subject: string | null };
 
-// An agent's pane in Herdr.
+// An agent's pane.
 export type Pane = {
   id: string;
   // Where the agent works.
@@ -22,8 +22,6 @@ export type Pane = {
   role: string | null;
   // What Herdr says the agent is doing, like working or idle.
   status: string | null;
-  // How full its context is, in percent, if it says.
-  ctx: number | null;
   // The title its terminal shows, if any.
   title?: string;
 };
@@ -33,14 +31,12 @@ export type ProjectView = {
   dir: string;
   name: string;
   title: string;
-  // The labels of the Herdr workspaces with panes in dir.
-  workspaces: string[];
   // The git worktrees and checkouts directly in dir, followed by the
   // checkouts in ~/repos it works in.
   worktrees: Worktree[];
-  // The agent panes in Herdr working in dir.
+  // The agent panes working in dir.
   panes: Pane[];
-  // How many Herdr tabs have a pane working in dir.
+  // How many tabs have a pane working in dir.
   tabs: number;
   items: Item[];
   // The files directly in dir, as projectFiles lists them.
@@ -80,14 +76,13 @@ export function projectDirs(root: string): string[] {
   }
 }
 
-/** Returns the projects under root that aren't closed, or still have a
- * workspace in herdr, newest first, each with its README.md, or null if
- * it has none. */
-export function openProjects(root: string, herdr: Herdr | null = null): [string, string | null][] {
+/** Returns the projects under root that aren't closed, newest first, each
+ * with its README.md, or null if it has none. */
+export function openProjects(root: string): [string, string | null][] {
   return projectDirs(root).flatMap((dir): [string, string | null][] => {
     const readme = readReadme(dir);
     const closed = readme !== null && frontMatter(readme, "closed");
-    return closed && !workspacesIn(dir, herdr).length ? [] : [[dir, readme]];
+    return closed ? [] : [[dir, readme]];
   });
 }
 
@@ -210,18 +205,6 @@ export function linkCheckout(links: Record<string, string[]>, dir: string, check
   return true;
 }
 
-/** Returns the labels of the workspaces in herdr with a pane in dir or
- * under it, in the order herdr lists them. */
-function workspacesIn(dir: string, herdr: Herdr | null): string[] {
-  if (!herdr) return [];
-  const ids = new Set(
-    herdr.panes.filter((p) => within(dir, p.cwd) || within(dir, p.foreground_cwd)).map((p) => p.workspace_id),
-  );
-  return herdr.workspaces
-    .filter((w) => ids.has(w.workspace_id))
-    .map((w) => w.label || w.workspace_id);
-}
-
 /** What the page shows of a project from its files: its README.md, if
  * any, its agents' notes, the worktrees and checkouts it works in, with
  * their last commits' subjects, and its other files. */
@@ -250,15 +233,15 @@ export function readProject(dir: string, readme: string | null, home: string, ch
   };
 }
 
-/** A project as readProject read it, and where the panes in herdr show it
- * at work. */
+/** An open project as readProject read it, and the panes that show it at
+ * work. */
 export class Project {
   private read: ProjectRead;
-  private herdr: Herdr | null;
+  private working: AppPane[];
 
-  constructor(read: ProjectRead, herdr: Herdr | null) {
+  constructor(read: ProjectRead, panes: AppPane[]) {
     this.read = read;
-    this.herdr = herdr;
+    this.working = panes.filter((p) => within(read.dir, p.cwd));
   }
 
   /** Returns its directory. */
@@ -271,48 +254,22 @@ export class Project {
     return projectLabels(this.read.dir, this.read.readme);
   }
 
-  /** Reports whether its README.md says it is closed. */
-  closed(): boolean {
-    return Boolean(this.read.readme && frontMatter(this.read.readme, "closed"));
-  }
-
-  /** Returns the labels of the workspaces in herdr with a pane in it, in
-   * the order herdr lists them. */
-  workspaces(): string[] {
-    return workspacesIn(this.read.dir, this.herdr);
-  }
-
-  /** Returns the panes in herdr working in it, in the order herdr lists
-   * them, by the directory their agent reports, as the watcher reads it,
-   * else Herdr's. */
-  herdrPanes(): Herdr["panes"] {
-    const { dir } = this.read;
-    return (this.herdr?.panes ?? []).filter((p) => within(dir, p.tokens?.cwd || p.cwd) || within(dir, p.foreground_cwd));
-  }
-
-  /** Returns how many tabs in herdr have a pane working in it. */
+  /** Returns how many tabs have a pane working in it. */
   tabs(): number {
-    return new Set(this.herdrPanes().map((p) => p.tab_id)).size;
+    return new Set(this.working.map((p) => p.tab_id)).size;
   }
 
-  /** Returns the agent panes in herdr working in it, in the order herdr
-   * lists them, with how full each one's context is. A background session
-   * reports to the pane that started it, flagging that with the bg token,
-   * so then the ctx isn't the pane's own. */
+  /** Returns the agent panes working in it. */
   panes(): Pane[] {
-    return this.herdrPanes()
+    return this.working
       .filter((p) => p.agent)
-      .map((p) => {
-        const ctx = p.tokens?.bg ? "" : (p.tokens?.ctx ?? "");
-        return {
-          id: p.pane_id,
-          cwd: p.tokens?.cwd || p.cwd || null,
-          role: p.tokens?.role || null,
-          status: p.agent_status ?? null,
-          ctx: /^\d+%*$/.test(ctx) ? parseInt(ctx, 10) : null,
-          ...(p.terminal_title ? { title: p.terminal_title } : {}),
-        };
-      });
+      .map((p) => ({
+        id: p.pane_id,
+        cwd: p.cwd || null,
+        role: p.role || null,
+        status: p.agent_status ?? null,
+        ...(p.terminal_title ? { title: p.terminal_title } : {}),
+      }));
   }
 
   /** Returns what the page shows of it, with found, what the watcher found
@@ -322,21 +279,17 @@ export class Project {
     return {
       dir,
       ...this.labels(),
-      workspaces: this.workspaces(),
       panes: this.panes(),
       tabs: this.tabs(),
       worktrees,
-      items: projectItems(dir, this.closed(), notes, found),
+      items: projectItems(dir, notes, found),
       files,
     };
   }
 }
 
-/** Reads the projects under projectRoot that are open or still have a
- * workspace in herdr, newest first, as readProject does with checkouts by
- * project. */
-export function readProjects(
-  projectRoot: string, herdr: Herdr | null, home: string, checkouts: Record<string, string[]>,
-): ProjectRead[] {
-  return openProjects(projectRoot, herdr).map(([dir, readme]) => readProject(dir, readme, home, checkouts[dir]));
+/** Reads the open projects under projectRoot, newest first, as readProject
+ * does with checkouts by project. */
+export function readProjects(projectRoot: string, home: string, checkouts: Record<string, string[]>): ProjectRead[] {
+  return openProjects(projectRoot).map(([dir, readme]) => readProject(dir, readme, home, checkouts[dir]));
 }

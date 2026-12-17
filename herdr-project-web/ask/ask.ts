@@ -3,7 +3,7 @@
 
 import { randomBytes } from "node:crypto";
 import type { Queued } from "../agents/agents.ts";
-import type { Herdr } from "../herdr/backend.ts";
+import type { AppPane } from "../herdr/pane.ts";
 import { distinctLabels } from "../labels.ts";
 import { baseName } from "../paths.ts";
 import { loadState, saveState } from "../statefile.ts";
@@ -192,16 +192,16 @@ export class Asks {
   }
 }
 
-/** Returns the agents among herdr's panes to ask, those whose status
+/** Returns the agents among panes to ask, those whose status
  * Herdr reports, as the outbox delivers only to them, each named after
  * the project in projects whose panes hold it, else its directory, and
  * its terminal's title, else its role, with its pane where that name
  * is not its own. */
-export function askees(herdr: Herdr | null, projects: { name: string; panes: { id: string }[] }[]): Askee[] {
-  const agents = (herdr?.panes ?? []).filter((p) => p.agent && p.agent_status);
+export function askees(panes: AppPane[], projects: { name: string; panes: { id: string }[] }[]): Askee[] {
+  const agents = panes.filter((p) => p.agent && p.agent_status);
   const labels = distinctLabels(agents.map((p) => {
     const where = projects.find((q) => q.panes.some((a) => a.id === p.pane_id))?.name ?? (baseName(p.cwd ?? "") || "?");
-    return { id: p.pane_id, name: `${where} · ${p.terminal_title || p.tokens?.role || "agent"}` };
+    return { id: p.pane_id, name: `${where} · ${p.terminal_title || p.role || "agent"}` };
   }));
   return agents.map((p, i) => {
     const session = p.agent_session?.value;
