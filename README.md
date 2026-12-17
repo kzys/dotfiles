@@ -50,7 +50,6 @@ Choose an agent explicitly; Claude is the default:
 hp --agent codex
 hp --agent codex --resume <session-id>
 herdr-project-picker
-herdr-adopt --agent codex
 cdc --agent codex
 ```
 
