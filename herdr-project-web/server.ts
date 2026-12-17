@@ -493,10 +493,8 @@ socket.post("/statusline", limit(), async (c) =>
   c.text(reports.statusReport(await jsonBody(c), await speaker(c.req.raw.headers)))
 );
 socket.get("/sessions", (c) =>
-  // Codex's, with what opening one needs, or the directories they ran in.
-  c.req.query("list") === "codex"
-    ? c.json(codexSessions())
-    : c.json(c.req.query("agent") === "codex" ? codexSessionDirs(codexSessions()) : claudeSessionDirs())
+  // The directories the agent's sessions ran in.
+  c.json(c.req.query("agent") === "codex" ? codexSessionDirs(codexSessions()) : claudeSessionDirs())
 );
 // From an agent that opened or changed a pull request, for the board.
 socket.post("/pulls/check", (c) => {
