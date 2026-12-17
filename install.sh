@@ -38,6 +38,9 @@ main() {
         link "$PWD/config/$file" "$HOME/.config/$file"
     done
 
+    # At a fixed path, for apps whose PATH lacks this checkout's bin.
+    link "$PWD/bin/herdr-project" "$HOME/.local/bin/herdr-project"
+
     # The session's services and apps find this checkout through $DOTFILES.
     mkdir -p "$HOME/.config/environment.d"
     echo "DOTFILES=$PWD" > "$HOME/.config/environment.d/dotfiles.conf"
