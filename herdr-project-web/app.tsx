@@ -8,7 +8,7 @@ import { halMessage } from "./hal.ts";
 import { LearningsView } from "./learnings/view.tsx";
 import { isPagePath, locationKey, pageTitle, route, tab } from "./pages.ts";
 import { BoardView } from "./pulls/view.tsx";
-import { ProjectList, ProjectView, pressing } from "./project/view.tsx";
+import { ProjectList, ProjectView } from "./project/view.tsx";
 import type { State } from "./state.ts";
 import { Links } from "./ui.tsx";
 
@@ -139,7 +139,6 @@ function App() {
   }, []);
 
   const q = query.trim().toLowerCase();
-  const waiting = (state?.projects ?? []).flatMap((p) => p.items).filter(pressing).length;
 
   useEffect(() => {
     document.title = title;
@@ -150,7 +149,6 @@ function App() {
     connected,
     running: !!state?.sections,
     stale,
-    waiting,
   });
 
   return (
