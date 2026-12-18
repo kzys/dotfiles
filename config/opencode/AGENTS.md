@@ -80,8 +80,14 @@ code".
 
 ## Attribution
 
-- Start GitHub comments with `🤖 THIS IS AI SPEAKING 🤖`, but not PR descriptions.
-- End commits with a trailer naming the model that wrote them: `Co-Authored-By: <model> <email>` if the harness gives you an email, else `Assisted-by: <model>` with no email. Don't copy the trailer from older commits; they may be by a different model.
+- GitHub comments (not PR descriptions)
+  - Start them with `🤖 THIS IS AI SPEAKING 🤖`.
+- Git commits
+  - End them with an `Assisted-by: <model>` trailer naming the model that
+    wrote them, with no email. Don't copy it from older commits; they may be
+    by a different model. Leave it out in projects that don't allow it, such
+    as Kubernetes and Go.
+  - Don't add a `Co-Authored-By` trailer.
 
 # Work
 
