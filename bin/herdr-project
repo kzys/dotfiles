@@ -25,6 +25,18 @@ for dir in "$HOME/.local/bin" "${PROTO_HOME:-$HOME/.proto}/shims"; do
     *) [ -d "$dir" ] && PATH=$dir:$PATH ;;
     esac
 done
+# Where nvm, not proto, provides node: the newest version that nvm's
+# default alias names as a prefix, such as 22, else the newest of all.
+if ! command -v node >/dev/null; then
+    nvm=${NVM_DIR:-$HOME/.nvm}
+    version=$(cat "$nvm/alias/default" 2>/dev/null)
+    newest() {
+        for bin; do [ -x "$bin/node" ] && printf '%s\n' "$bin"; done | sort -V | tail -n 1
+    }
+    bin=$(newest "$nvm/versions/node/v${version#v}"*/bin)
+    [ -n "$bin" ] || bin=$(newest "$nvm"/versions/node/*/bin)
+    [ -n "$bin" ] && PATH=$bin:$PATH
+fi
 state=${XDG_STATE_HOME:-$HOME/.local/state}
 case $1 in
 --reply)
