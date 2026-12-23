@@ -30,10 +30,12 @@ done
 if ! command -v node >/dev/null; then
     nvm=${NVM_DIR:-$HOME/.nvm}
     version=$(cat "$nvm/alias/default" 2>/dev/null)
-    newest() { ls -d "$@" 2>/dev/null | sort -V | tail -n 1; }
+    newest() {
+        for bin; do [ -x "$bin/node" ] && printf '%s\n' "$bin"; done | sort -V | tail -n 1
+    }
     bin=$(newest "$nvm/versions/node/v${version#v}"*/bin)
     [ -n "$bin" ] || bin=$(newest "$nvm"/versions/node/*/bin)
-    [ -x "$bin/node" ] && PATH=$bin:$PATH
+    [ -n "$bin" ] && PATH=$bin:$PATH
 fi
 state=${XDG_STATE_HOME:-$HOME/.local/state}
 case $1 in
