@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askCopilot, canAskCopilot, cards, isOpen, moveTo, recent, stage, stillAsked, stillMoved, withMove } from "./board.ts";
+import { askCopilot, byOrg, canAskCopilot, cards, isOpen, moveTo, recent, stage, stillAsked, stillMoved, withMove } from "./board.ts";
 import type { PullRequest as Pull } from "../github/pullrequest.ts";
 
 function pull(number: number, over: Partial<Pull> = {}): Pull {
@@ -93,4 +93,17 @@ test("moves a card to a column, or back for null", () => {
 test("tells whether a request names an open pull request", () => {
   const prs = [{ url: "a", state: "OPEN" }, { url: "b", state: "MERGED" }] as Pull[];
   assert.deepEqual([isOpen(prs, "a"), isOpen(prs, "b"), isOpen(prs, "c"), isOpen(prs, 1)], [true, false, false, false]);
+});
+
+test("groups cards by org, in alphabetical order", () => {
+  const prs = [
+    pull(1, { repo: "zeta/app" }),
+    pull(2, { repo: "Acme/api" }),
+    pull(3, { repo: "zeta/web" }),
+  ];
+  const groups = byOrg(cards(prs, {}, (d) => d, {}));
+  assert.deepEqual(groups.map(([org, cs]) => [org, cs.map((c) => c.label)]), [
+    ["Acme", ["api#2"]],
+    ["zeta", ["app#1", "web#3"]],
+  ]);
 });
