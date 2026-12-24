@@ -17,6 +17,9 @@ herdr-app do tab.rename --name <emoji> --id \
   "$(hc get "$HC_TERMINAL_ID" | jq -r '.labels["herdr.tab"]')"
 ```
 
+An agent's directory is `.foreground.cwd` in `hc get <address>`, not the
+`cwd` that `hc ls` shows, and its space is `.labels["herdr.space"]` there.
+
 ## Questions
 
 Read the current state for every question, not your memory: the notes,
@@ -44,24 +47,18 @@ monorepos. A request fits a project on its topic even if it's a new task.
    notes' `## Remaining` and `## Findings`. Read a Slack link with the
    Slack connector if you need it to decide. If you can't tell whether a
    project fits, name the likely one and ask the user.
-2. Find its live agents and its space. An agent's directory is
-   `.foreground.cwd` in `hc get <address>`, not the `cwd` that `hc ls`
-   shows, and its space is `.labels["herdr.space"]` there. With no live
-   agent, look in `herdr-app ls` for a space called by the project's
-   `name` or directory name.
+2. Find its live agents and its space. With no live agent, look in
+   `herdr-app ls` for a space called by the project's `name` or
+   directory name.
 3. Pass the request on as the user wrote it, adding only what you learned
-   that the agent would otherwise have to find again, and the notes in
-   parentheses below:
+   that the agent would otherwise have to find again:
    - A follow-up to a live agent's work: `hc send <address> "<request>"`.
    - A new task on the topic, or a follow-up with no live agent:
      `herdr-app do tab.new --space <id> --folder <dir> --focus false
      --argv '["herdr-project"]' --task "<request>"`, or `space.new`
-     without `--space` if it has no space. (For a new task: this is one
-     more task in the project, so take a role of your own, and leave
-     `README.md` and other agents' notes alone.)
+     without `--space` if it has no space.
    - A new topic: `herdr-app do space.new --folder ~ --focus false --argv
-     '["herdr-project"]' --task "<request>"`. (Name the project after its
-     topic, <topic>, not this task.)
+     '["herdr-project"]' --task "<request>"`.
 4. Tell the user in one line where it went, and add a line to
    `LEDGER.md` here: the time, the request in a few words, and the
    project directory and terminal.

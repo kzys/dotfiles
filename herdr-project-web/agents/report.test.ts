@@ -46,6 +46,6 @@ test("leaves the usage in the session's project only", () => {
   assert.equal(usageFile({ ...data, cwd: join(projects, "gone") }, projects), null);
 });
 
-test("tells a resumed session its task's directory and instructions", () => {
-  assert.match(resumedText("/p/a", "rules"), /^This session resumed; its task's directory is `\/p\/a`\.[\s\S]*\n\nrules$/);
+test("tells a resumed session its project's directory and instructions", () => {
+  assert.match(resumedText("/p/a", "rules"), /^This session resumed; its project's directory is `\/p\/a`\.[\s\S]*\n\nrules$/);
 });
