@@ -112,7 +112,7 @@ export function projectItems(
   if (watched.length) return items.sort((a, b) => rank(a) - rank(b));
   if (notes.length && open.every(([, t]) => settled(t)))
     return [{ project: directory, role: null, mark: "close",
-              text: "Nothing remaining; tell its agent the task is done to close it" }];
+              text: "Nothing remaining; tell its agent the project is done to close it" }];
   for (const [role, text] of open)
     if (settled(text))
       items.push({ project: directory, role, mark: "close",

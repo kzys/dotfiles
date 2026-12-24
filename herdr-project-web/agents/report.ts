@@ -69,9 +69,9 @@ export function usageFile(data: Data, projects: string): [string, string] | null
 /** Returns the working directory of the session in data. */
 export const sessionCwd = (data: Data) => string(data?.workspace?.current_dir || null) ?? string(data?.cwd) ?? "";
 
-/** Returns what to add to the context of a session resuming in the task
+/** Returns what to add to the context of a session resuming in the project
  * directory dir, with text being its instructions: one resumed without
  * herdr-project, as when Herdr restores it, has no other copy. */
-export const resumedText = (dir: string, text: string) => `This session resumed; its task's directory is \`${dir}\`. `
+export const resumedText = (dir: string, text: string) => `This session resumed; its project's directory is \`${dir}\`. `
   + "These instructions replace any earlier copy of them. Check the time with `date` again, "
   + `and skip the other steps you already did.\n\n${text}`;

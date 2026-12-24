@@ -109,7 +109,7 @@ export function agentCommand(
   { dotfiles, stateDir, pid }: { dotfiles: string; stateDir: string; pid: number },
 ): Command {
   const note = origin
-    ? `This session was launched from \`${origin}\`, outside ~/project, so \`${directory}\` was made as its task's directory. `
+    ? `This session was launched from \`${origin}\`, outside ~/project, so \`${directory}\` was made as its project's directory. `
       + `Work on what is in \`${origin}\` as Checkouts says, keeping your notes in \`${directory}\`.`
     : null;
   const text = instructions(dotfiles) + (note ? `\n\n${note}` : "");

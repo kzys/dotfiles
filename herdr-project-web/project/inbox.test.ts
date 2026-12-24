@@ -62,7 +62,7 @@ test("closes roles and then the project", () => {
 
   notes[2][1] = "closed: decided X\n\n## Remaining\n";
   assert.deepEqual(projectItems("/p", notes).map((i) => i.text), [
-    "Nothing remaining; tell its agent the task is done to close it",
+    "Nothing remaining; tell its agent the project is done to close it",
   ]);
   // Notes with CRLF line ends read the same.
   const crlf: [string, string][] = notes.map(([r, t]) => [r, t.replaceAll("\n", "\r\n")]);
