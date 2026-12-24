@@ -73,7 +73,8 @@ to load them.
 with a toolbar at the top of the sidebar: Start sends what you type to the
 router, `herdr-router`, which gives it to an open project or starts a new
 one (see `ROUTER.md`); Projects and Inbox open the `project-picker` mod,
-which reads rows from the server on 127.0.0.1:9000.
+which reads rows from the server on 127.0.0.1:9000. When it loads, the
+toolbar also starts the router, shown as Chief of Staff, if none runs.
 
 The app doesn't notice edits made through those links, so after editing a
 mod here, switch layouts away and back (Ctrl+Shift+L) to reload it.

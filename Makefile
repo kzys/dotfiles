@@ -13,6 +13,7 @@ lint: $(DEPS)
 test: $(DEPS)
 	uv run python -m pytest test -v
 	npm --prefix $(WEB) test
+	node --test config/herdr-app/mods/toolbar/router.test.js
 
 # Installed again only when the lock file changes.
 $(DEPS): $(WEB)/package-lock.json
