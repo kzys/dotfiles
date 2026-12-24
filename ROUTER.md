@@ -57,8 +57,10 @@ monorepos. A request fits a project on its topic even if it's a new task.
      `herdr-app do tab.new --space <id> --folder <dir> --focus false
      --argv '["herdr-project"]' --task "<request>"`, or `space.new`
      without `--space` if it has no space.
-   - A new topic: `herdr-app do space.new --folder ~ --focus false --argv
-     '["herdr-project"]' --task "<request>"`.
+   - A new topic: make its directory first, as the space is named after
+     the project in its folder: `dir=$(mktemp -d
+     ~/project/$(date +%Y%m%d)-XXXXXX) && herdr-app do space.new --folder
+     "$dir" --focus false --argv '["herdr-project"]' --task "<request>"`.
 4. Tell the user in one line where it went, and add a line to
    `LEDGER.md` here: the time, the request in a few words, and the
    project directory and terminal.
