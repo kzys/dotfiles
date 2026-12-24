@@ -13,6 +13,9 @@
 - Keep PR descriptions, commit messages, and comments short.
 - Write commit messages in this style:
   https://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html
+- Prefix branch names with `kaz/` when the branch goes in a shared
+  repository itself. Use no prefix in my forks or my personal projects
+  (`kzys/*`), even if older branches there have one.
 - In code comments, don't name callers, list a type's methods, or cite
   line numbers in this repo. They go stale as code moves. Document each
   function on the function itself.
