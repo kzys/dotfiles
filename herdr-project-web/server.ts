@@ -99,8 +99,8 @@ for (const f of bundle.outputFiles)
 const clients = new Set<SSEStreamingApi>();
 const logError = (e: unknown) => console.error("herdr-project-web:", e);
 
-// The columns the user moved pull requests to, and what came of asking
-// Copilot to review each.
+// The columns the user moved pull requests to, what came of asking
+// Copilot to review each, and the orgs' colors.
 const boardStore = new BoardStore(stateDir, logError);
 
 // What the server knows, which its sources set and from which the page and
@@ -204,13 +204,13 @@ const pulls = new PullRequests(
 let queuing = false;
 
 /** Shows a check of the pull requests: on the page, on the watcher's
- * terminal and in what the user did with them. */
+ * terminal and in what the board keeps. */
 function showPullCheck({ at, error, last }: PullChecked) {
   const check = error ? null : last;
   const before = facts.found.value.get("Pull requests")?.items ?? [];
   const shown = pullSection.shown(at, new Date(Date.now() + PR_INTERVAL), check, error, before);
   batch(() => {
-    if (check) boardStore.forget(check);
+    if (check) boardStore.update(check);
     facts.setPulls(last);
     facts.setFound(shown.title, shown);
   });

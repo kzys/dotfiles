@@ -19,7 +19,7 @@ function changes(facts: InstanceType<typeof Facts>) {
 }
 
 test("changes nothing for what was read the same again", () => {
-  const facts = new Facts(signal({ moves: {}, asks: {} }));
+  const facts = new Facts(signal({ moves: {}, asks: {}, colors: {} }));
   const panes = [pane("t1", "idle")];
   const found: Found = { title: "Slack", section: null, items: [] };
   facts.setAppPanes(panes);
@@ -39,7 +39,7 @@ test("changes nothing for what was read the same again", () => {
 });
 
 test("reads the Herdr app's panes once, even if there are none", () => {
-  const facts = new Facts(signal({ moves: {}, asks: {} }));
+  const facts = new Facts(signal({ moves: {}, asks: {}, colors: {} }));
   facts.setAppPanes([]);
   assert.equal(facts.appRead.value, true);
   const changed = changes(facts);

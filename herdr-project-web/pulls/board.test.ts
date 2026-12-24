@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { askCopilot, byOrg, canAskCopilot, cards, isOpen, moveTo, recent, stage, stillAsked, stillMoved, withMove } from "./board.ts";
+import {
+  askCopilot, canAskCopilot, cards, isOpen, moveTo, orgHue, recent, sortByOrg, stage, stillAsked, stillMoved, withMove,
+  withOrgColors,
+} from "./board.ts";
 import type { PullRequest as Pull } from "../github/pullrequest.ts";
 
 function pull(number: number, over: Partial<Pull> = {}): Pull {
@@ -95,15 +98,25 @@ test("tells whether a request names an open pull request", () => {
   assert.deepEqual([isOpen(prs, "a"), isOpen(prs, "b"), isOpen(prs, "c"), isOpen(prs, 1)], [true, false, false, false]);
 });
 
-test("groups cards by org, in alphabetical order", () => {
+test("sorts cards by org, in alphabetical order", () => {
   const prs = [
     pull(1, { repo: "zeta/app" }),
     pull(2, { repo: "Acme/api" }),
     pull(3, { repo: "zeta/web" }),
   ];
-  const groups = byOrg(cards(prs, {}, (d) => d, {}));
-  assert.deepEqual(groups.map(([org, cs]) => [org, cs.map((c) => c.label)]), [
-    ["Acme", ["api#2"]],
-    ["zeta", ["app#1", "web#3"]],
-  ]);
+  assert.deepEqual(sortByOrg(cards(prs, {}, (d) => d, {})).map((c) => c.label), ["api#2", "app#1", "web#3"]);
+});
+
+test("gives each org a color of its own, which it keeps", () => {
+  const of = (...orgs: string[]) => orgs.map((o, i) => pull(i, { repo: `${o}/app` }));
+  const colors = withOrgColors({}, of("m", "z", "m"));
+  assert.deepEqual(colors, { m: 0, z: 1 });
+  assert.deepEqual(withOrgColors(colors, of("a")), { m: 0, z: 1, a: 2 });
+  assert.deepEqual(cards(of("z", "b"), {}, (d) => d, {}, {}, colors).map((c) => c.orgHue), [orgHue(1), null]);
+});
+
+test("keeps the hues of ten orgs apart, and away from red", () => {
+  const hues = Array.from({ length: 10 }, (_, n) => orgHue(n)).sort((a, b) => a - b);
+  assert.ok(hues[0] >= 25 && hues[9] <= 335, String(hues));
+  assert.ok(hues.slice(1).every((h, i) => h - hues[i] >= 15), String(hues));
 });

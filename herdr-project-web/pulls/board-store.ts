@@ -1,6 +1,6 @@
-// What the user did with their pull requests on the board: the columns
-// they moved them to, and what came of asking Copilot to review each,
-// kept in JSON files across restarts.
+// What the board keeps in JSON files across restarts: the columns the user
+// moved pull requests to, what came of asking Copilot to review each, and
+// the orgs' colors.
 
 import { join } from "node:path";
 import { type Signal, computed, createModel, effect, signal } from "@preact/signals-core";
@@ -14,13 +14,14 @@ function loadRecord<T extends object>(path: string): T {
   return (typeof loaded === "object" && loaded !== null && !Array.isArray(loaded) ? loaded : {}) as T;
 }
 
-/** What the user did with their pull requests on the board. */
-export type BoardState = { moves: board.Moves; asks: board.CopilotAsks };
+/** What the user did with their pull requests on the board, and the
+ * colors of their orgs. */
+export type BoardState = { moves: board.Moves; asks: board.CopilotAsks; colors: board.OrgColors };
 
 /** Returns the board's cards from what check found, if any, and state. */
 export function boardCards(check: PullCheck | null, state: BoardState): board.Card[] {
   if (!check) return [];
-  return board.cards(check.pulls, check.owners, (d) => check.names[d] ?? d, state.moves, state.asks);
+  return board.cards(check.pulls, check.owners, (d) => check.names[d] ?? d, state.moves, state.asks, state.colors);
 }
 
 /** The board's state, kept in stateDir, each part a signal, changed only
@@ -29,8 +30,10 @@ export function boardCards(check: PullCheck | null, state: BoardState): board.Ca
 export const BoardStore = createModel((stateDir: string, onError: (error: unknown) => void = () => {}) => {
   const movesPath = join(stateDir, "moves.json");
   const asksPath = join(stateDir, "copilot.json");
+  const colorsPath = join(stateDir, "org-colors.json");
   const moves = signal(loadRecord<board.Moves>(movesPath));
   const asks = signal(loadRecord<board.CopilotAsks>(asksPath));
+  const colors = signal(loadRecord<board.OrgColors>(colorsPath));
   /** Saves what s holds at path whenever it changes from what is there. */
   const keep = (path: string, s: Signal<object>) => {
     let saved = JSON.stringify(s.peek());
@@ -47,6 +50,7 @@ export const BoardStore = createModel((stateDir: string, onError: (error: unknow
   };
   keep(movesPath, moves);
   keep(asksPath, asks);
+  keep(colorsPath, colors);
   /** Sets s to value unless it holds the same already, compared as JSON,
    * and returns whether it changed. */
   const put = <T>(s: Signal<T>, value: T) => {
@@ -55,14 +59,16 @@ export const BoardStore = createModel((stateDir: string, onError: (error: unknow
     return true;
   };
   return {
-    moves, asks,
+    moves, asks, colors,
     /** The board's state, a new object after each change. */
-    state: computed((): BoardState => ({ moves: moves.value, asks: asks.value })),
+    state: computed((): BoardState => ({ moves: moves.value, asks: asks.value, colors: colors.value })),
 
-    /** Forgets what was done with the pull requests check found gone. */
-    forget(check: PullCheck) {
+    /** Takes in what check found: forgets what was done with the pull
+     * requests that are gone, and gives new orgs colors. */
+    update(check: PullCheck) {
       put(moves, board.stillMoved(moves.peek(), check.pulls));
       put(asks, board.stillAsked(asks.peek(), check.urls));
+      put(colors, board.withOrgColors(colors.peek(), check.pulls));
     },
     /** Moves the pull request at url to column stage, or back for null,
      * and returns whether that changed anything. */
