@@ -9,6 +9,14 @@ Projects are directories under `~/project`, except those starting with
 describes their `README.md` and `AGENT-*.md` notes; one with `closed` in
 its `README.md` front matter is done.
 
+When you start, and occasionally after that, rename your tab to the one of
+😺 😸 😹 😻 😼 😽 🙀 😿 😾 that fits how the work is going:
+
+```
+herdr-app do tab.rename --name <emoji> --id \
+  "$(hc get "$HC_TERMINAL_ID" | jq -r '.labels["herdr.tab"]')"
+```
+
 ## Questions
 
 Read the current state for every question, not your memory: the notes,
