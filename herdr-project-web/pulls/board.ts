@@ -37,6 +37,8 @@ export const MERGED_MS = 86400_000;
 // A pull request as the board shows it.
 export type Card = {
   url: string;
+  // The GitHub user or organization that owns its repository.
+  org: string;
   label: string;
   title: string;
   stage: Stage;
@@ -90,6 +92,7 @@ export function cards(
     const dir = owners[pr.url]?.project ?? null;
     return {
       url: pr.url,
+      org: pr.repo.split("/")[0],
       label: `${pr.repo.split("/")[1]}#${pr.number}`,
       title: pr.title,
       stage: stage(pr, moves[pr.url] ?? null),
@@ -110,6 +113,18 @@ export function cards(
  * epoch: while it is open, and for MERGED_MS after it merged. */
 export function recent(card: Card, now: number): boolean {
   return card.mergedAt === null || now - Date.parse(card.mergedAt) < MERGED_MS;
+}
+
+/** Returns cards grouped by org, the orgs in alphabetical order and the
+ * cards of each in the order cards has them. */
+export function byOrg(cards: Card[]): [string, Card[]][] {
+  const groups = new Map<string, Card[]>();
+  for (const c of cards) {
+    const group = groups.get(c.org);
+    if (group) group.push(c);
+    else groups.set(c.org, [c]);
+  }
+  return [...groups].sort(([a], [b]) => a.localeCompare(b));
 }
 
 /** Returns moves without those of pull requests prs has as closed or

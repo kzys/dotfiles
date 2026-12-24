@@ -1,7 +1,7 @@
 // The page's board of the user's pull requests.
 
 import { useState } from "preact/hooks";
-import { type Card, MINE, MINE_MAX, STAGES, type Stage, canAskCopilot, moveTo, recent } from "./board.ts";
+import { type Card, MINE, MINE_MAX, STAGES, type Stage, byOrg, canAskCopilot, moveTo, recent } from "./board.ts";
 import { projectHref } from "../pages.ts";
 import type { State } from "../state.ts";
 import { matches } from "../ui.tsx";
@@ -120,15 +120,10 @@ function BoardCard({ card }: { card: Card }) {
   );
 }
 
-/** Returns the board of the user's pull requests in state matching
- * query, as of now, a column for each stage. */
-export function BoardView({ state, query, now }: { state: State; query: string; now: number }) {
-  if (!state.board) {
-    return <p class="empty">The board needs the watcher. Run <code>herdr-project --watch</code>.</p>;
-  }
-  const cards = state.board.filter((c) => recent(c, now) && matches(query, c.title, c.label, c.project));
+/** Returns a board of cards, a column for each stage. */
+function Board({ cards }: { cards: Card[] }) {
   return (
-    <main class="board">
+    <div class="board">
       {STAGES.map(([stage, title]) => {
         const here = cards.filter((c) => c.stage === stage);
         const mine = MINE.includes(stage);
@@ -149,6 +144,29 @@ export function BoardView({ state, query, now }: { state: State; query: string; 
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/** Returns the boards of the user's pull requests in state matching
+ * query, as of now, one for each org. */
+export function BoardView({ state, query, now }: { state: State; query: string; now: number }) {
+  if (!state.board) {
+    return <p class="empty">The board needs the watcher. Run <code>herdr-project --watch</code>.</p>;
+  }
+  const orgs = byOrg(state.board.filter((c) => recent(c, now) && matches(query, c.org, c.title, c.label, c.project)));
+  return (
+    <main class="boards">
+      {orgs.length ? (
+        orgs.map(([org, cards]) => (
+          <section key={org} class="board-org">
+            <h2>{org}</h2>
+            <Board cards={cards} />
+          </section>
+        ))
+      ) : (
+        <p class="empty">No pull requests.</p>
+      )}
     </main>
   );
 }
