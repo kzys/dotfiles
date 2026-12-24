@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SPACE, routerStart } from "./router.js";
+import { SPACE, atShell, routerSpace, routerStart, runningRouter } from "./router.js";
 
 const space = (id, over) => ({ id, name: SPACE, named: true, machine: null, ...over });
 const terminal = (address, inSpace, argv, role) =>
@@ -32,4 +32,24 @@ test("starts nothing while the router runs in any space", () => {
   const router = terminal("t2", "b", ROUTER, "router");
   assert.equal(routerStart([space("b", { name: "other" })], [router]), null);
   assert.equal(routerStart([space("a"), space("b")], [terminal("t1", "a", ["zsh"]), router]), null);
+});
+
+test("finds the router to restart on this computer only", () => {
+  const router = terminal("t2", "b", ROUTER, "router");
+  assert.equal(runningRouter([terminal("t1", "a", ["zsh"], "router"), router]), router);
+  assert.equal(runningRouter([terminal("vps/t1", "a", ROUTER, "router")]), undefined);
+});
+
+test("a terminal is at a shell once the router has left it", () => {
+  assert.equal(atShell(terminal("t1", "a", ["/bin/zsh", "-i"])), true);
+  assert.equal(atShell(terminal("t1", "a", ROUTER)), false);
+  assert.equal(atShell(terminal("t1", "a", ["/bin/zsh", "-ic", "\"$@\"; exec \"$0\" -i", "/bin/zsh", "herdr-router"])), false);
+  assert.equal(atShell({ ...terminal("t1", "a", ["zsh"]), state: "finished" }), false);
+});
+
+test("the router's space is the one it runs in, or else the one made for it", () => {
+  const spaces = [space("a"), space("b", { name: "other" })];
+  assert.equal(routerSpace(spaces, [terminal("t2", "b", ROUTER, "router")]), "b");
+  assert.equal(routerSpace(spaces, [terminal("t1", "a", ["zsh"])]), "a");
+  assert.equal(routerSpace([], []), undefined);
 });

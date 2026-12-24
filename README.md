@@ -74,8 +74,10 @@ with mods opened by keys: Ctrl+Shift+S sends what you type to the router,
 `herdr-router`, which gives it to an open project or starts a new one (see
 `ROUTER.md`); Ctrl+Shift+R picks a project and Ctrl+Shift+I shows what waits
 on you, both in the `project-picker` mod, which reads rows from the server on
-127.0.0.1:9000. The `toolbar` mod draws nothing: it handles Ctrl+Shift+I and,
-when it loads, starts the router, shown as Chief of Staff, if none runs.
+127.0.0.1:9000. The `toolbar` mod handles Ctrl+Shift+I and, when it loads,
+starts the router, shown as Chief of Staff, if none runs. Its button restarts
+the router, which reads `ROUTER.md` only when it starts, and moves its space to
+the top.
 
 The app doesn't notice edits made through those links, so after editing a
 mod here, switch layouts away and back (Ctrl+Shift+L) to reload it.
