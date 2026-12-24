@@ -42,22 +42,12 @@ For each request:
      send it there: `hc send <address> "<request>"`.
    - Otherwise start one in a new tab of that project's space (`herdr-app
      ls`, by the folder of its terminals), or a new space if it has none:
-     `herdr-app do tab.new --space <id> --folder <dir> --argv
-     '["herdr-project"]' --task "<request>"`.
+     `herdr-app do tab.new --space <id> --folder <dir> --focus false
+     --argv '["herdr-project"]' --task "<request>"`.
 3. If none fits, start a new project: `herdr-app do space.new --folder
-   ~ --argv '["herdr-project"]' --task "<request>"`.
+   ~ --focus false --argv '["herdr-project"]' --task "<request>"`.
 4. If you can't tell whether one fits, don't guess: name the likely
    project and ask the user.
-
-Starting an agent in steps 2 and 3 must not take the user away from
-another space. Right before it, check whether the space shown is yours,
-and add `--focus false` to the `herdr-app do` command unless this prints
-`true`:
-
-```
-own=$(hc get "$HC_TERMINAL_ID" | jq -r '.labels["herdr.space"]')
-herdr-app ls | jq --arg own "$own" 'any(.spaces[]; .active and .id == $own)'
-```
 
 Pass the request on as the user wrote it, adding only what you learned
 that the agent would otherwise have to find again. Then tell the user in
