@@ -39,14 +39,15 @@ export default class Incoming extends View {
     cx.spawn(async () => {
       try {
         if (!address) {
-          // herdr-router moves to its own folder.
-          run("space.new", { name: "ROUTER", folder: home(), argv: ["herdr-router"], task: text, machine: "" });
+          // herdr-router moves to its own folder. The toolbar mod finds the
+          // space by this name: keep it the same as SPACE there.
+          run("space.new", { name: "Chief of Staff 👔", folder: home(), argv: ["herdr-router"], task: text, machine: "" });
           return;
         }
         const r = await hc(["send", address, text]);
-        if (r.code !== 0) notify({ title: "Couldn't reach the router", body: (r.stderr || r.stdout).trim(), level: "error" });
+        if (r.code !== 0) notify({ title: "Couldn't reach the Chief of Staff", body: (r.stderr || r.stdout).trim(), level: "error" });
       } catch (e) {
-        notify({ title: "Couldn't reach the router", body: String(e), level: "error" });
+        notify({ title: "Couldn't reach the Chief of Staff", body: String(e), level: "error" });
       } finally {
         closeOverlay(overlay);
       }
@@ -74,7 +75,7 @@ export default class Incoming extends View {
         .bg(t.background).text_size(12.8).text_color(t.foreground))
       .child(h_flex().items_center().gap(8)
         .child(div().flex_1().text_size(11.5).text_color(t.dim)
-          .child(running ? `To the router (${running})` : "Starts the router"))
+          .child(running ? `To the Chief of Staff (${running})` : "Starts the Chief of Staff"))
         .child(button("in-cancel", "Cancel", false, () => closeOverlay(p.overlay)))
         .child(button("in-send", "Send", true, (_e, cx) => this.submit(cx))));
   }
