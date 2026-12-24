@@ -53,5 +53,20 @@ Pass the request on as the user wrote it, adding only what you learned
 that the agent would otherwise have to find again. Then tell the user in
 one line where it went.
 
+Tell the user when each agent you started or messaged finishes or needs
+them:
+
+1. Wait until its turn has started: `hc ls --json` shows it `working`, or
+   its `turn` higher than before you messaged it. Until then it looks
+   idle, which ends the wait in step 2 at once. If the turn doesn't start
+   within a minute, go to step 3: a dialog may be blocking it.
+2. Run `hc wait <address> --timeout 86400 --json` in the background, one
+   per agent, so that you are woken when it returns. If its `status` is
+   still `working`, wait again.
+3. Read the agent's last message with `hc read <address> --lines 100`. If
+   it was busy when you messaged it and this answers earlier work, go back
+   to step 1. Otherwise tell the user in a line or two what it did and
+   what it asks.
+
 Keep `LEDGER.md` here: one line per request, with the time, the request
 in a few words, and the project directory and terminal it went to.
