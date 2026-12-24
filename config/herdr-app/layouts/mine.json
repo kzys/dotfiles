@@ -25,13 +25,10 @@
           "id": "toolbar",
           "type": "block",
           "content": {
-            "mod": "toolbar",
-            "props": {
-              "block": "toolbar"
-            }
+            "mod": "toolbar"
           },
           "size": {
-            "px": 44
+            "px": 0
           }
         },
         {
