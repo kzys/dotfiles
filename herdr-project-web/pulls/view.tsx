@@ -1,7 +1,7 @@
 // The page's board of the user's pull requests.
 
 import { useState } from "preact/hooks";
-import { type Card, MINE, MINE_MAX, STAGES, type Stage, byOrg, canAskCopilot, moveTo, recent } from "./board.ts";
+import { type Card, MINE, MINE_MAX, STAGES, type Stage, canAskCopilot, moveTo, recent, sortByOrg } from "./board.ts";
 import { projectHref } from "../pages.ts";
 import type { State } from "../state.ts";
 import { matches } from "../ui.tsx";
@@ -91,11 +91,15 @@ function CopilotButton({ card }: { card: Card }) {
   );
 }
 
+/** Returns the style that gives an element an org's color, of hue: in HSV,
+ * a saturation of 25% and a value of 96%. */
+const orgStyle = (hue: number | null) => (hue === null ? undefined : { "--org": `hwb(${hue} 72% 4%)` });
+
 function BoardCard({ card }: { card: Card }) {
   const failing = card.checks === "FAILURE" || card.checks === "ERROR";
   const open = card.stage !== "merged";
   return (
-    <li class="board-card">
+    <li class="board-card" style={orgStyle(card.orgHue)} title={card.org}>
       <a class="pr-title" href={card.url} target="_blank" rel="noreferrer">
         {card.title}
       </a>
@@ -120,11 +124,33 @@ function BoardCard({ card }: { card: Card }) {
   );
 }
 
-/** Returns a board of cards, a column for each stage. */
-function Board({ cards }: { cards: Card[] }) {
+/** Returns the orgs of cards, each by its color, in the order of cards. */
+function OrgLegend({ cards }: { cards: Card[] }) {
+  const orgs = new Map(cards.map((c) => [c.org, c.orgHue]));
   return (
-    <div class="board">
-      {STAGES.map(([stage, title]) => {
+    <ul class="board-orgs">
+      {[...orgs].map(([org, hue]) => (
+        <li key={org} style={orgStyle(hue)}>
+          {org}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Returns the board of the user's pull requests in state matching
+ * query, as of now, a column for each stage, sorted by org. */
+export function BoardView({ state, query, now }: { state: State; query: string; now: number }) {
+  if (!state.board) {
+    return <p class="empty">The board needs the watcher. Run <code>herdr-project --watch</code>.</p>;
+  }
+  const cards = sortByOrg(
+    state.board.filter((c) => recent(c, now) && matches(query, c.org, c.title, c.label, c.project)),
+  );
+  return (
+    <main class="board">
+      {cards.length ? <OrgLegend cards={cards} /> : <p class="empty">No pull requests.</p>}
+      {cards.length > 0 && STAGES.map(([stage, title]) => {
         const here = cards.filter((c) => c.stage === stage);
         const mine = MINE.includes(stage);
         return (
@@ -144,29 +170,6 @@ function Board({ cards }: { cards: Card[] }) {
           </section>
         );
       })}
-    </div>
-  );
-}
-
-/** Returns the boards of the user's pull requests in state matching
- * query, as of now, one for each org. */
-export function BoardView({ state, query, now }: { state: State; query: string; now: number }) {
-  if (!state.board) {
-    return <p class="empty">The board needs the watcher. Run <code>herdr-project --watch</code>.</p>;
-  }
-  const orgs = byOrg(state.board.filter((c) => recent(c, now) && matches(query, c.org, c.title, c.label, c.project)));
-  return (
-    <main class="boards">
-      {orgs.length ? (
-        orgs.map(([org, cards]) => (
-          <section key={org} class="board-org">
-            <h2>{org}</h2>
-            <Board cards={cards} />
-          </section>
-        ))
-      ) : (
-        <p class="empty">No pull requests.</p>
-      )}
     </main>
   );
 }

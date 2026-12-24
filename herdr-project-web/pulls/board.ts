@@ -29,6 +29,19 @@ export const MINE_MAX = 5;
 // The column the user moved each open pull request to, by url.
 export type Moves = Record<string, Stage>;
 
+// The number of each org's color, no two the same, as orgHue takes it.
+export type OrgColors = Record<string, number>;
+
+/** Returns the hue of color n, in degrees. Each next one is a golden
+ * ratio's step on, which spreads them out however many there are. Those
+ * around red are left out, as it is kept for what failed. */
+export function orgHue(n: number): number {
+  const [from, to] = [25, 335];
+  return Math.round(from + ((n * 0.618034) % 1) * (to - from));
+}
+
+const orgOf = (pr: Pull) => pr.repo.split("/")[0];
+
 const rank = (s: Stage) => STAGES.findIndex(([t]) => t === s);
 
 // How long a merged pull request stays on the board.
@@ -39,6 +52,8 @@ export type Card = {
   url: string;
   // The GitHub user or organization that owns its repository.
   org: string;
+  // The hue of the org's color, or null if it has none yet.
+  orgHue: number | null;
   label: string;
   title: string;
   stage: Stage;
@@ -83,16 +98,20 @@ export function moveTo(from: Stage, step: 1 | -1): Stage | null | undefined {
 /** Returns the cards of prs for the board: the open ones and the merged
  * ones, with their projects from owners (by url),
  * named by name, in the columns the user moved them to in moves, with
- * what came of asking Copilot from asks. */
+ * what came of asking Copilot from asks and their orgs' colors from
+ * colors. */
 export function cards(
   prs: Pull[], owners: Record<string, Owner | null>, name: (dir: string) => string, moves: Moves, asks: CopilotAsks = {},
+  colors: OrgColors = {},
 ): Card[] {
   const shown = (pr: Pull) => pr.state === "OPEN" || (pr.state === "MERGED" && !!pr.mergedAt);
   return prs.filter(shown).map((pr) => {
+    const color = colors[orgOf(pr)];
     const dir = owners[pr.url]?.project ?? null;
     return {
       url: pr.url,
-      org: pr.repo.split("/")[0],
+      org: orgOf(pr),
+      orgHue: color === undefined ? null : orgHue(color),
       label: `${pr.repo.split("/")[1]}#${pr.number}`,
       title: pr.title,
       stage: stage(pr, moves[pr.url] ?? null),
@@ -115,16 +134,25 @@ export function recent(card: Card, now: number): boolean {
   return card.mergedAt === null || now - Date.parse(card.mergedAt) < MERGED_MS;
 }
 
-/** Returns cards grouped by org, the orgs in alphabetical order and the
- * cards of each in the order cards has them. */
-export function byOrg(cards: Card[]): [string, Card[]][] {
-  const groups = new Map<string, Card[]>();
-  for (const c of cards) {
-    const group = groups.get(c.org);
-    if (group) group.push(c);
-    else groups.set(c.org, [c]);
+/** Returns cards sorted by org, in alphabetical order, the cards of each
+ * in the order cards has them. */
+export function sortByOrg(cards: Card[]): Card[] {
+  return [...cards].sort((a, b) => a.org.localeCompare(b.org));
+}
+
+/** Returns colors with one for each org of prs too, the first ones no
+ * other org has. */
+export function withOrgColors(colors: OrgColors, prs: Pull[]): OrgColors {
+  const next = { ...colors };
+  const taken = new Set(Object.values(colors));
+  let n = 0;
+  for (const org of [...new Set(prs.map(orgOf))].sort((a, b) => a.localeCompare(b))) {
+    if (Object.hasOwn(next, org)) continue;
+    while (taken.has(n)) n++;
+    taken.add(n);
+    next[org] = n;
   }
-  return [...groups].sort(([a], [b]) => a.localeCompare(b));
+  return next;
 }
 
 /** Returns moves without those of pull requests prs has as closed or

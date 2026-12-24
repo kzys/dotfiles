@@ -586,12 +586,20 @@ code { font-family: var(--mono); font-size: var(--normal); }
 }
 
 
-/* The boards of pull requests, one for each org. */
-main.boards { display: block; }
-.board-org + .board-org { margin-top: var(--space-7); }
-.board-org > h2 { margin: 0 0 var(--space-4); }
-.board { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-5); }
-@media (max-width: 900px) { .board { grid-template-columns: minmax(0, 1fr); } }
+/* The board of pull requests, each marked with its org's color. */
+main.board { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-5); }
+@media (max-width: 900px) { main.board { grid-template-columns: minmax(0, 1fr); } }
+.board > .empty, .board-orgs { grid-column: 1 / -1; }
+.board-orgs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--normal);
+}
+.board-orgs li { padding-left: var(--space-3); border-left: var(--space-4) solid var(--org, var(--faint)); line-height: 1; }
 /* Columns waiting for the user, red when too many wait. */
 .board-column > h2.board-mine { font-weight: 700; }
 .board-column > h2.board-many { color: var(--red); }
@@ -601,6 +609,7 @@ main.boards { display: block; }
   padding: var(--space-3) var(--space-4);
   background: var(--panel);
   border: 1px solid var(--panel-edge);
+  border-left: var(--space-2) solid var(--org, var(--faint));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   overflow-wrap: anywhere;
 }

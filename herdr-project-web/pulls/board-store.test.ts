@@ -30,8 +30,10 @@ test("keeps the user's moves and requests to Copilot across restarts, until thei
   assert.deepEqual(boardCards(check, new BoardStore(dir).state.value).map((c) => [c.stage, c.moved, c.copilotAsk]),
                    [["reviewed", "reviewed", "no"], ["draft", null, "requested"]]);
   // The second merged, and the first went out of sight.
-  store.forget({ ...check, pulls: [pulls[0], { ...pulls[1], state: "MERGED" }], urls: [one] } as PullCheck);
+  store.update({ ...check, pulls: [pulls[0], { ...pulls[1], state: "MERGED" }], urls: [one] } as PullCheck);
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "copilot.json"), "utf8")), { [one]: "no" });
   assert.deepEqual(JSON.parse(readFileSync(join(dir, "moves.json"), "utf8")), { [one]: "reviewed" });
+  // Their org has a color, also after a restart.
+  assert.deepEqual(new BoardStore(dir).state.value.colors, { [pulls[0].repo.split("/")[0]]: 0 });
   assert.deepEqual(boardCards(null, store.state.value), []);
 });
