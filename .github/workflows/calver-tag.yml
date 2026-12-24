@@ -36,12 +36,13 @@ jobs:
 
           current="$(date -u +%Y.%m)"
 
-          # Latest YYYY.0M tag (ignore any .MICRO suffixes for month tracking).
-          last="$(git tag --list '[0-9][0-9][0-9][0-9].[0-9][0-9]' | sort -V | tail -1 || true)"
+          # Latest vYYYY.0M tag, without the v (ignore any .MICRO suffixes for month tracking).
+          last="$(git tag --list 'v[0-9][0-9][0-9][0-9].[0-9][0-9]' | sort -V | tail -1 || true)"
+          last="${last#v}"
 
           if [ -z "$last" ]; then
             # No tags yet -- just tag the current month.
-            create_tag "$current"
+            create_tag "v$current"
             exit 0
           fi
 
@@ -52,5 +53,5 @@ jobs:
           cur_idx=$((10#${current%.*} * 12 + 10#${current#*.} - 1))
 
           for ((i = last_idx + 1; i <= cur_idx; i++)); do
-            create_tag "$(printf '%04d.%02d' "$((i / 12))" "$((i % 12 + 1))")"
+            create_tag "$(printf 'v%04d.%02d' "$((i / 12))" "$((i % 12 + 1))")"
           done
