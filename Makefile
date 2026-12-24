@@ -11,7 +11,7 @@ lint: $(DEPS)
 	npm --prefix $(WEB) run check
 
 test: $(DEPS)
-	uv run python -m pytest test busywork -v
+	uv run python -m pytest test -v
 	npm --prefix $(WEB) test
 
 # Installed again only when the lock file changes.
