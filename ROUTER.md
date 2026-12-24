@@ -36,28 +36,40 @@ it only once the user agrees.
 
 ## Requests
 
-1. Find the open project the request belongs to, from front matter, then
-   the notes' `## Remaining` and `## Findings`. Read a Slack link with the
+A project is a topic: work that shares context, such as one component or
+one goal. Being in the same repository isn't enough, since some are
+monorepos. A request fits a project on its topic even if it's a new task.
+
+1. Find the open project the request fits, from front matter, then the
+   notes' `## Remaining` and `## Findings`. Read a Slack link with the
    Slack connector if you need it to decide. If you can't tell whether a
    project fits, name the likely one and ask the user.
-2. Pass the request on as the user wrote it, adding only what you learned
-   that the agent would otherwise have to find again:
-   - To an agent live in the project's directory (`cwd` in `hc ls
-     --json`): `hc send <address> "<request>"`.
-   - Otherwise, to a new agent in the project's space (`herdr-app ls`, by
-     the folder of its terminals): `herdr-app do tab.new --space <id>
-     --folder <dir> --focus false --argv '["herdr-project"]' --task
-     "<request>"`. If it has no space, use `space.new` without `--space`.
-   - If no project fits, to a new one: `herdr-app do space.new --folder ~
-     --focus false --argv '["herdr-project"]' --task "<request>"`.
-3. Tell the user in one line where it went, and add a line to
+2. Find its live agents and its space. An agent's directory is
+   `.foreground.cwd` in `hc get <address>`, not the `cwd` that `hc ls`
+   shows, and its space is `.labels["herdr.space"]` there. With no live
+   agent, look in `herdr-app ls` for a space called by the project's
+   `name` or directory name.
+3. Pass the request on as the user wrote it, adding only what you learned
+   that the agent would otherwise have to find again, and the notes in
+   parentheses below:
+   - A follow-up to a live agent's work: `hc send <address> "<request>"`.
+   - A new task on the topic, or a follow-up with no live agent:
+     `herdr-app do tab.new --space <id> --folder <dir> --focus false
+     --argv '["herdr-project"]' --task "<request>"`, or `space.new`
+     without `--space` if it has no space. (For a new task: this is one
+     more task in the project, so take a role of your own, and leave
+     `README.md` and other agents' notes alone.)
+   - A new topic: `herdr-app do space.new --folder ~ --focus false --argv
+     '["herdr-project"]' --task "<request>"`. (Name the project after its
+     topic, <topic>, not this task.)
+4. Tell the user in one line where it went, and add a line to
    `LEDGER.md` here: the time, the request in a few words, and the
    project directory and terminal.
-4. Once the agent's turn has started (`working` in `hc ls --json`, or a
+5. Once the agent's turn has started (`working` in `hc ls --json`, or a
    higher `turn` than before), run `hc wait <address> --timeout 86400
    --json` in the background, one per agent. If it returns with `status`
    still `working`, wait again.
-5. When the agent stops, or doesn't start within a minute, read its last
+6. When the agent stops, or doesn't start within a minute, read its last
    message with `hc read <address> --lines 100`. If it was busy when you
-   messaged it and this answers earlier work, go back to step 4.
+   messaged it and this answers earlier work, go back to step 5.
    Otherwise tell the user in a line or two what it did and what it asks.
