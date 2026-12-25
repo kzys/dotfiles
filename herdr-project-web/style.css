@@ -119,8 +119,6 @@ main {
 }
 .card .name { font-weight: 600; }
 .card a.name:hover { color: var(--accent); }
-/* Projects with nothing waiting on the user. */
-.card.quiet .name { font-weight: 400; color: var(--muted); }
 .card > header:last-child, .card > .wt-links:last-child { border-bottom: 0; }
 .workspace {
   padding: 0 var(--space-3);
@@ -184,30 +182,8 @@ main {
 .wt-subject { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: var(--normal) var(--sans); }
 .wt-links a:hover .wt-link-name { color: var(--accent); border-color: var(--accent); }
 .wt-links a:hover .wt-subject { color: var(--fg); }
-.item { display: flex; gap: var(--space-3); align-items: baseline; padding: var(--space-2) var(--space-5); }
-.item .role {
-  font-size: var(--small);
-  font-weight: 500;
-  text-transform: uppercase;
-  color: var(--faint);
-}
-.item .text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.item .text a, .watch pre a { border-bottom: 1px solid var(--faint); }
-.item .text a:hover, .watch pre a:hover { border-color: var(--accent); }
-
-.mark {
-  flex: none;
-  min-width: 57px;
-  padding: 0 var(--space-2);
-  font: 500 var(--small)/17px var(--sans);
-  text-align: center;
-  text-transform: uppercase;
-  color: var(--muted);
-  border: 1px solid var(--panel-edge);
-}
-.mark-you { color: #fff; background: var(--accent); border-color: var(--accent); }
-.mark-likely { color: var(--fg); border-color: var(--fg); }
-.mark-close { color: var(--ok); border-color: var(--ok); }
+.watch pre a { border-bottom: 1px solid var(--faint); }
+.watch pre a:hover { border-color: var(--accent); }
 
 .watch h3 {
   display: flex;

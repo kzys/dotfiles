@@ -1,40 +1,15 @@
-// The page's view of the open projects and what waits on the user in
-// them.
+// The page's view of the open projects.
 
 import { useState } from "preact/hooks";
 import { FileSection } from "./files.tsx";
-import { type Item, uniqueKeys } from "./inbox.ts";
 import { diffHref, fileHref, projectHref } from "../pages.ts";
 import { baseName } from "../paths.ts";
 import { agentCounts, projectSections, statusState } from "../pulls/pulls.ts";
 import type { AgentView } from "../agents/agents.ts";
 import type { Pane, ProjectView } from "./project.ts";
 import type { State } from "../state.ts";
-import { Linked, matches, send } from "../ui.tsx";
+import { matches, send } from "../ui.tsx";
 import { WatchSection } from "../checks/view.tsx";
-
-const MARKS: Record<string, string> = {
-  you: "you",
-  "?": "likely",
-  maybe: "maybe",
-  close: "close",
-};
-
-function Mark({ mark }: { mark: string }) {
-  return <span class={`mark mark-${MARKS[mark] ?? "other"}`}>{MARKS[mark] ?? mark}</span>;
-}
-
-function ItemRow({ item }: { item: Item }) {
-  return (
-    <li class="item">
-      <Mark mark={item.mark} />
-      {item.role && <span class="role">{item.role}</span>}
-      <span class="text">
-        <Linked text={item.text} />
-      </span>
-    </li>
-  );
-}
 
 const agentUrl = (pane: string, action: string) => `/api/agents/${encodeURIComponent(pane)}/${action}`;
 
@@ -122,7 +97,7 @@ function ProjectCard({ project, agents }: { project: ProjectView; agents: Record
     } catch {}
   };
   return (
-    <section class={project.items.length ? "card" : "card quiet"}>
+    <section class="card">
       <header>
         <a class="name" href={projectHref(project.dir)}>
           {project.name}
@@ -134,15 +109,6 @@ function ProjectCard({ project, agents }: { project: ProjectView; agents: Record
       </header>
       <PaneRow panes={project.panes} agents={agents} />
       <FileLinks project={project} />
-      {project.items.length > 0 && (
-        <ul>
-          {uniqueKeys(project.items.map((i) => `${project.dir}:${i.role}:${i.mark}:${i.text}`)).map(
-            (id, n) => (
-              <ItemRow key={id} item={project.items[n]} />
-            ),
-          )}
-        </ul>
-      )}
     </section>
   );
 }

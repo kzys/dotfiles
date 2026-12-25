@@ -47,13 +47,10 @@ const HINT = {
   project: "Enter starts a new {} session in this project",
   running: "Enter switches to this running session",
   session: "Enter resumes this session",
-  unsaved: "Enter starts a new {} session for this",
 };
 
-/** Returns what Enter does on row. A session row without a session, as for
- * an inbox item of a project with none saved, starts a new one. */
-export function hint([kind, , sid, text], agent) {
-  if (kind === "session" && !sid) return HINT.unsaved.replace("{}", agent);
+/** Returns what Enter does on row. */
+export function hint([kind, , , text], agent) {
   if (kind === "session" && text.includes("●")) return HINT.running;
   return (HINT[kind] ?? "").replace("{}", agent);
 }

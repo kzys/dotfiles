@@ -1,5 +1,5 @@
-// Picks a project, a session or, with props().inbox, what waits on the
-// user, from herdr-project-web on 127.0.0.1, and opens it. Type to filter; ↑/↓,
+// Picks a project or a session, from herdr-project-web on 127.0.0.1, and
+// opens it. Type to filter; ↑/↓,
 // Page Up/Down, ctrl+p/n move; Tab, shift+Tab, ctrl+f/b switch the agent
 // a new session starts; Enter opens; Esc closes. The selected row's notes
 // show on the right.
@@ -21,10 +21,9 @@ const BINDINGS = [
 ];
 // The keymap is the app's, so the bindings go in once.
 let bound = false;
-// The widths of a row's columns but the last, which takes the rest, by how
-// many it has: a session's mark, agent, time and context used, or an inbox
-// item's mark, agent and source.
-const WIDTHS = { 5: [16, 72, 96, 44], 4: [16, 72, 60], 3: [16, 60] };
+// The widths of a session's columns but the last, which takes the rest:
+// its mark, agent, time and context used.
+const WIDTHS = [16, 72, 96, 44];
 
 /** Sends a request to the server, returning its body, or raising unless
  * it succeeds. */
@@ -42,16 +41,15 @@ async function ask(method, path, body) {
 
 /** Returns the rows, starting the server through herdr-project, as for
  * agents, if it doesn't answer, and waiting up to 30 seconds for it. */
-async function load(inbox, cx) {
-  const path = `/picker${inbox ? "?inbox=1" : ""}`;
+async function load(cx) {
   try {
-    return JSON.parse(await ask("GET", path));
+    return JSON.parse(await ask("GET", "/picker"));
   } catch {}
   // By its path: exec's PATH, the login shell's, lacks the dotfiles' bin.
   await exec(`${home()}/.local/bin/herdr-project`, ["--background"], { timeout: 10_000 }).catch(() => {});
   for (let tries = 0; ; tries++) {
     try {
-      return JSON.parse(await ask("GET", path));
+      return JSON.parse(await ask("GET", "/picker"));
     } catch (e) {
       if (tries >= 60) throw e;
     }
@@ -68,7 +66,7 @@ export default class ProjectPicker extends View {
     this.agent = AGENTS[0];
     // Notes by row, read once: the picker is short-lived.
     this.notes = new Map();
-    this.input = InputState.new({ placeholder: props()?.inbox ? "What waits on you…" : "Projects and sessions…" });
+    this.input = InputState.new({ placeholder: "Projects and sessions…" });
     this.input.on("change", (_e, cx) => {
       this.shown = visible(this.rows ?? [], this.input.value());
       this.moveTo(0, cx);
@@ -82,7 +80,7 @@ export default class ProjectPicker extends View {
     }
     cx.spawn(async (cx) => {
       try {
-        this.rows = await load(props()?.inbox, cx);
+        this.rows = await load(cx);
         this.shown = visible(this.rows, this.input.value());
         this.moveTo(0, cx);
       } catch (e) {
@@ -166,7 +164,7 @@ export default class ProjectPicker extends View {
    * project's name and title, with the parts matching ws in color. */
   cells(row, n, ws, t) {
     const [kind, , , text, cells = [text]] = row;
-    const widths = WIDTHS[cells.length];
+    const widths = cells.length === 5 ? WIDTHS : null;
     const cell = (c, at) => TableCell.new(`cell-${n}-${at}`, at + 1).flex().overflow_hidden().whitespace_nowrap();
     if (!widths) {
       // A project's name and title, or a row the server didn't split.
@@ -178,7 +176,7 @@ export default class ProjectPicker extends View {
       .when(at < widths.length, (el) => el.w(widths[at]).flex_none())
       .when(at === widths.length, (el) => el.flex_1().min_w(0))
       // Context used, as a number, lines up on the right.
-      .when(cells.length === 5 && at === 3, (el) => el.justify_end().pr(12))
+      .when(at === 3, (el) => el.justify_end().pr(12))
       .when(at > 0 && at < widths.length, (el) => el.text_color(t.dim))
       .children(this.colored(c, ws, t)));
   }
@@ -255,7 +253,7 @@ export default class ProjectPicker extends View {
       })
       .child(
         h_flex().h(36).flex_none().px(10).gap(8).items_center().rounded(8).border_1().border_color(t.accent).bg(t.background)
-          .child(div().text_color(t.accent).font_semibold().child(props()?.inbox ? "inbox>" : "project>"))
+          .child(div().text_color(t.accent).font_semibold().child("project>"))
           .child(Input.new(this.input).flex_1().h_full().text_size(13).text_color(t.foreground)),
       )
       .child(

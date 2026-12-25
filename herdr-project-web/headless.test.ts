@@ -20,28 +20,25 @@ test("checks only sources with connectors", async () => {
   const names = connected(listing);
   assert.deepEqual([...names].sort(), ["Gmail", "Linear"]);
   let checked = 0;
-  const item = { project: null, role: null, mark: "linear", text: "an item" };
   const check = async () => {
     checked++;
-    return { rows: [{ label: "a" }], items: [item] };
+    return [{ label: "a" }];
   };
   const now = () => new Date("2026-10-16T09:00:00Z");
-  const last = { title: "Slack", section: null, items: [item] };
 
-  assert.deepEqual(await checkQueue("Linear", "Linear", names, check, null, now, 60_000), {
+  assert.deepEqual(await checkQueue("Linear", "Linear", names, check, now, 60_000), {
     title: "Linear",
     section: { title: "Linear", at: "2026-10-16T09:00:00.000Z", next: "2026-10-16T09:01:00.000Z",
                lines: [], entries: [{ label: "a" }] },
-    items: [item],
   });
-  // Without the connector, nothing runs, and its section and items go.
-  assert.deepEqual(await checkQueue("Slack", "Slack", names, check, last, now, 60_000),
-                   { title: "Slack", section: null, items: [] });
-  // Listing failed, or the check did: say so and keep the last items.
-  const failed = await checkQueue("Slack", "Slack", null, check, last, now, 60_000);
-  assert.deepEqual([failed.section?.lines, failed.items], [["Cannot list the claude.ai connectors."], [item]]);
-  const broken = await checkQueue("Slack", "Gmail", names, async () => { throw new Error("no\nmore"); }, last, now, 60_000);
-  assert.deepEqual([broken.section?.lines, broken.items], [["Cannot check Slack: Error: no"], [item]]);
+  // Without the connector, nothing runs, and there is no section.
+  assert.deepEqual(await checkQueue("Slack", "Slack", names, check, now, 60_000),
+                   { title: "Slack", section: null });
+  // Listing failed, or the check did: say so.
+  const failed = await checkQueue("Slack", "Slack", null, check, now, 60_000);
+  assert.deepEqual(failed.section?.lines, ["Cannot list the claude.ai connectors."]);
+  const broken = await checkQueue("Slack", "Gmail", names, async () => { throw new Error("no\nmore"); }, now, 60_000);
+  assert.deepEqual(broken.section?.lines, ["Cannot check Slack: Error: no"]);
   assert.equal(checked, 1);
   assert.equal(await connectors("false"), null);
 });

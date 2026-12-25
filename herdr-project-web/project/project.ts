@@ -5,7 +5,6 @@ import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, rea
 import { join, relative } from "node:path";
 import { frontMatter } from "./frontmatter.ts";
 import type { AppPane } from "../herdr/pane.ts";
-import { type Item, projectItems } from "./inbox.ts";
 import { isProject } from "../agents/launch.ts";
 import { within } from "../paths.ts";
 import { isCheckout, lastSubject, worktreeDirs } from "./worktrees.ts";
@@ -38,7 +37,6 @@ export type ProjectView = {
   panes: Pane[];
   // How many tabs have a pane working in dir.
   tabs: number;
-  items: Item[];
   // The files directly in dir, as projectFiles lists them.
   files: ProjectFile[];
 };
@@ -206,12 +204,11 @@ export function linkCheckout(links: Record<string, string[]>, dir: string, check
 }
 
 /** What the page shows of a project from its files: its README.md, if
- * any, its agents' notes, the worktrees and checkouts it works in, with
+ * any, the worktrees and checkouts it works in, with
  * their last commits' subjects, and its other files. */
 export type ProjectRead = {
   dir: string;
   readme: string | null;
-  notes: [string, string][];
   worktrees: { dir: string; subject: string | null }[];
   files: ProjectFile[];
 };
@@ -221,13 +218,11 @@ export type ProjectRead = {
  * in are those in home's ~/repos that the "repositories" field of its
  * README.md names, or else that it or its notes name. */
 export function readProject(dir: string, readme: string | null, home: string, checkouts: string[] = []): ProjectRead {
-  const notes = roleNotes(dir);
-  const named = (readme && frontMatter(readme, "repositories")) || [readme ?? "", ...notes.map(([, t]) => t)].join("\n");
+  const named = (readme && frontMatter(readme, "repositories")) || [readme ?? "", ...roleNotes(dir).map(([, t]) => t)].join("\n");
   const others = new Set([...namedCheckouts(named, home), ...checkouts].filter(isCheckout));
   return {
     dir,
     readme,
-    notes,
     worktrees: [...worktreeDirs(dir), ...others].map((d) => ({ dir: d, subject: lastSubject(d) })),
     files: projectFiles(dir),
   };
@@ -272,17 +267,15 @@ export class Project {
       }));
   }
 
-  /** Returns what the page shows of it, with found, what the watcher found
-   * for it. */
-  view(found: Item[]): ProjectView {
-    const { dir, notes, worktrees, files } = this.read;
+  /** Returns what the page shows of it. */
+  view(): ProjectView {
+    const { dir, worktrees, files } = this.read;
     return {
       dir,
       ...this.labels(),
       panes: this.panes(),
       tabs: this.tabs(),
       worktrees,
-      items: projectItems(dir, notes, found),
       files,
     };
   }

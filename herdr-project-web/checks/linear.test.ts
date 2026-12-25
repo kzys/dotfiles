@@ -30,10 +30,9 @@ test("polls Linear", async () => {
   const found = [issue("ABC-1", "2026-10-15T00:00Z", { waiting: true }),
                  issue("ABC-2", "2026-10-16T00:00Z", { waiting: true, state: "In Progress" }),
                  issue("ABC-3", "2026-10-13T00:00Z")];
-  const { rows, items } = await poll(texts, join(dir, "state"), {}, async () => found);
+  const rows = await poll(texts, join(dir, "state"), {}, async () => found);
   assert.deepEqual(rows[0], { label: "ABC-2", title: "Title ABC-2", note: "about ABC-2", detail: "In Progress",
                               url: "https://linear.app/x/issue/ABC-2", waiting: true, project: "a",
                               projectDir: join(dir, "a") });
   assert.deepEqual((rows as { label: string }[]).map((r) => r.label), ["ABC-2", "ABC-1", "ABC-3"]);
-  assert.deepEqual(items.map((i) => [i.project, i.text]), [[null, "ABC-1: about ABC-1"], [join(dir, "a"), "ABC-2: about ABC-2"]]);
 });

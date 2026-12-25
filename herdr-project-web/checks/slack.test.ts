@@ -35,8 +35,7 @@ test("polls Slack", async () => {
   writeFileSync(join(dir, "a/README.md"), "---\nname: alpha\n---\n");
   const texts: NotesText[] = [[join(dir, "a"), null, "thread C1 p15"]];
   const found = [conversation("C1", "1.5", "20", { waiting: true }), conversation("C2", "", "5")];
-  const { rows, items } = await poll(texts, join(dir, "state"), {}, async () => found);
-  assert.deepEqual(items, [{ project: join(dir, "a"), role: null, mark: "slack", text: "Slack #C1: about 1.5" }]);
+  const rows = await poll(texts, join(dir, "state"), {}, async () => found);
   assert.deepEqual(rows, [
     { label: "#C1", title: "about 1.5", url: "https://x.slack.com/archives/C1/p15",
       waiting: true, done: false, project: "alpha", projectDir: join(dir, "a") },

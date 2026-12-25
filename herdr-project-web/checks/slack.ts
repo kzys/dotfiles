@@ -3,9 +3,8 @@
 
 import { mkdirSync } from "node:fs";
 import * as headless from "../headless.ts";
-import type { Item } from "../project/inbox.ts";
 import {
-  type NotesText, type Owner, escapeRegExp, ownedItem, projectName, projectOf,
+  type NotesText, type Owner, escapeRegExp, projectName, projectOf,
 } from "./owners.ts";
 import { day } from "../day.ts";
 
@@ -118,20 +117,16 @@ export function entries(conversations: Conversation[], owners: Record<string, Ow
 }
 
 /** Checks the Slack conversations once with fetchConversations, run in
- * stateDir, and returns the rows of entries and inbox items for the
- * conversations waiting on the user. texts are the projects' notes, and
+ * stateDir, and returns the rows of entries. texts are the projects' notes, and
  * prOwners the projects of pull requests by url. */
 export async function poll(
   texts: NotesText[],
   stateDir: string,
   prOwners: Record<string, Owner | null>,
   fetchConversations: (stateDir: string) => Promise<Conversation[]> = fetch,
-): Promise<{ rows: unknown[]; items: Item[] }> {
+): Promise<unknown[]> {
   mkdirSync(stateDir, { recursive: true });
   const found = await fetchConversations(stateDir);
   const owners = Object.fromEntries(found.map((c) => [key(c), owner(c, texts, prOwners)]));
-  const items = found
-    .filter(waiting)
-    .map((c) => ownedItem(owners[key(c)], "slack", `Slack ${c.channel}: ${c.summary}`));
-  return { rows: entries(found, owners), items };
+  return entries(found, owners);
 }

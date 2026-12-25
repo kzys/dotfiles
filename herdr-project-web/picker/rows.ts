@@ -1,6 +1,5 @@
 // What the project picker lists and how it opens what the user picks:
-// projects under ~/project, their agents' sessions, and what waits on the
-// user.
+// projects under ~/project and their agents' sessions.
 
 import { execFile } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -14,7 +13,6 @@ import type { AppOpener } from "../herdr/app.ts";
 import type { AppPane } from "../herdr/pane.ts";
 import { within } from "../paths.ts";
 import { readReadme, readmeName, roleNotes } from "../project/project.ts";
-import type { State } from "../state.ts";
 
 // Kind, directory, agent:session, and what the picker shows: as one line,
 // and as columns, unpadded, for a picker that lays them out itself.
@@ -117,48 +115,6 @@ export function choices(panes: PaneRecord[], projects: string, codex: CodexSessi
       rows.push(["session", dir, `${s.agent}:${s.id}`,
                  `  ${mark} ${s.agent.padEnd(8)} ${at} ${used.padStart(4)}  ${heading}`, [mark.trim(), s.agent, at, used, heading]]);
     }
-  }
-  return rows;
-}
-
-// How inbox rows show where an item comes from.
-const SOURCES: Record<string, string> = {
-  you: "you", "?": "you?", maybe: "maybe", close: "close?", pr: "pr", slack: "slack", linear: "linear",
-};
-const source = (mark: string) => SOURCES[mark] ?? mark;
-
-/** Returns agent:session for role's running or saved session in directory,
- * else the newest, or "" if there is none. */
-function sessionFor(directory: string, role: string | null, panes: PaneRecord[], codex: CodexSession[], home: string): string {
-  const pane = panes.find((p) => AGENTS.includes(p.agent as Agent) && p.session && role && p.role === role && within(directory, p.cwd));
-  if (pane) return `${pane.agent}:${pane.session}`;
-  const found = sessions(directory, codex, home);
-  const owner = role ? found.find((s) => s.transcript && cached("role", s.transcript, reportedRole) === role) : undefined;
-  const best = owner ?? found[0];
-  return best ? `${best.agent}:${best.id}` : "";
-}
-
-/** Returns the rows for what waits on the user in state: the items of its
- * projects, newest first, then those without a project. */
-export function inboxChoices(panes: PaneRecord[], codex: CodexSession[], state: State, home = homedir()): Row[] {
-  const running = new Set(panes.filter((p) => p.session).map((p) => `${p.agent}:${p.session}`));
-  const rows: Row[] = [];
-  for (const project of [...state.projects].sort((a, b) => b.dir.localeCompare(a.dir))) {
-    if (!project.items.length) continue;
-    const name = project.dir.split("/").pop() ?? "";
-    rows.push(["project", project.dir, "", `${name}  ${project.title}`, [name, project.title]]);
-    const sids = new Map<string | null, string>();
-    for (const item of project.items) {
-      if (!sids.has(item.role)) sids.set(item.role, sessionFor(project.dir, item.role, panes, codex, home));
-      const sid = sids.get(item.role)!;
-      const mark = running.has(sid) ? "●" : " ";
-      const agent = sid.split(":")[0];
-      rows.push(["session", project.dir, sid, `  ${mark} ${agent.padEnd(8)} ${source(item.mark).padEnd(6)} ${item.text}`,
-                 [mark.trim(), agent, source(item.mark), item.text]]);
-    }
-  }
-  for (const item of state.unowned) {
-    rows.push(["new", "", "", `+ ${source(item.mark).padEnd(6)} ${item.text}`, ["+", source(item.mark), item.text]]);
   }
   return rows;
 }

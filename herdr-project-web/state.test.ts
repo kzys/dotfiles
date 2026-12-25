@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AppPane } from "./herdr/pane.ts";
-import { linkParts } from "./project/inbox.ts";
+import { linkParts } from "./text.ts";
 import { readProjects } from "./project/project.ts";
 import { type Watched, pullRequestLinks, stateOf } from "./state.ts";
 
@@ -13,7 +13,7 @@ const readState = (watched: Watched | null, projectRoot: string, panes: AppPane[
                    checkouts: Record<string, string[]> = {}) =>
   stateOf(watched, readProjects(projectRoot, home, checkouts), panes);
 
-test("reads what the watcher found and the projects' notes", () => {
+test("reads what the watcher found and the projects", () => {
   const root = mkdtempSync(join(tmpdir(), "herdr-project-web-"));
   const projects = join(root, "project");
   const p1 = join(projects, "20261018-a");
@@ -23,21 +23,12 @@ test("reads what the watcher found and the projects' notes", () => {
   const hidden = join(projects, ".trash");
   for (const d of [p1, p2, p3, closed, hidden]) mkdirSync(d, { recursive: true });
   writeFileSync(join(closed, "README.md"), "---\nclosed: done\n---\n");
-  writeFileSync(join(hidden, "AGENT-main.md"), "## Remaining\n- [you] Old\n");
   writeFileSync(join(p1, "README.md"), "---\ntitle: Do A\nname: a\n---\n");
-  writeFileSync(join(p1, "AGENT-main.md"), "## Remaining\n- [you] Pick one\n");
-  writeFileSync(join(p2, "AGENT-main.md"), "## Remaining\n- [wait] CI\n");
   mkdirSync(join(p1, "repo"));
   writeFileSync(join(p1, "repo", ".git"), "gitdir: elsewhere\n");
   mkdirSync(join(p1, "logs"));
   const watched: Watched = {
     sections: [{ title: "Slack", at: null, lines: ["Cannot check Slack"] }],
-    inbox: {
-      Linear: [{ project: p1, role: "main", mark: "linear", text: "ABC-1" }],
-      Slack: [{ project: join(projects, "gone"), role: null, mark: "slack", text: "hi" },
-              { project: null, role: null, mark: "slack", text: "dm" }],
-      "Pull requests": [{ project: closed, role: null, mark: "pr", text: "c#1 failed" }],
-    },
     urls: ["https://github.com/o/r/pull/1"],
     at: "2026-10-26T12:00:00.000Z",
   };
@@ -47,10 +38,10 @@ test("reads what the watcher found and the projects' notes", () => {
   assert.deepEqual(s.sections, watched.sections);
   assert.equal(s.watchedAt, "2026-10-26T12:00:00.000Z");
   // The worktree's repository is gone, so git can't name its last commit.
-  assert.deepEqual(s.projects.map((p) => [p.name, p.title, p.worktrees, p.items.map((i) => i.text)]), [
-    ["a", "Do A", [{ dir: join(p1, "repo"), subject: null }], ["Pick one", "ABC-1"]],
-    ["20261019-z", "(no title)", [], []],
-    ["20261017-b", "(no title)", [], []],
+  assert.deepEqual(s.projects.map((p) => [p.name, p.title, p.worktrees]), [
+    ["20261019-z", "(no title)", []],
+    ["a", "Do A", [{ dir: join(p1, "repo"), subject: null }]],
+    ["20261017-b", "(no title)", []],
   ]);
   const panes: AppPane[] = [
     { pane_id: "t1", workspace_id: "sp1", cwd: p2 },
@@ -58,16 +49,14 @@ test("reads what the watcher found and the projects' notes", () => {
     { pane_id: "t3", workspace_id: "sp2", cwd: join(p3, "wt"), agent: "claude", agent_status: "working" },
   ];
   assert.deepEqual(readState(watched, projects, panes).projects.map((p) => [p.name, p.panes]), [
-    ["a", []],
     ["20261019-z", [{ id: "t2", cwd: p3, role: "main", status: "idle" },
                     { id: "t3", cwd: join(p3, "wt"), role: null, status: "working" }]],
+    ["a", []],
     ["20261017-b", []],
   ]);
-  // A closed project has no items, so the watcher's stay unowned.
-  assert.deepEqual(s.unowned.map((i) => i.text), ["hi", "dm", "c#1 failed"]);
 
   assert.deepEqual(readState(null, join(root, "none")), {
-    sections: null, watchedAt: null, projects: [], unowned: [], links: {}, agents: null,
+    sections: null, watchedAt: null, projects: [], links: {}, agents: null,
   });
 });
 
