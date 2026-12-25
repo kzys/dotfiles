@@ -97,7 +97,7 @@ function MarkdownBlock({ node, path, review, sender }: { node: MarkdownNode; pat
  * dir, with what comments on it and sends the comments to its agents. */
 function ReviewedMarkdown({ dir, name, text, state }: { dir: string; name: string; text: string; state: State | null }) {
   const review = useReview(`${dir}/${name}`);
-  const sender = useSender(review, { dir, branch: null }, state);
+  const sender = useSender(review, { dir, branch: null }, dir, state);
   // A comment being written stays on the block it was opened on, even as an
   // agent edits the file; the new text shows once it is saved.
   const shown = useRef(text);

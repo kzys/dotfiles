@@ -35,34 +35,41 @@ export function reviewMessage(dir: string, branch: string | null, comments: Comm
   return `Review comments on ${dir}${branch ? ` (${branch})` : ""}. Address each, then say what you did.\n\n${parts.join("\n\n")}`;
 }
 
-export type Reviewer = { id: string; label: string; inside: boolean };
+// own is whether it is in the project the diff was opened from, and inside
+// whether it works inside the diff's directory.
+export type Reviewer = { id: string; label: string; own: boolean; inside: boolean };
 
 /** Returns the agents that can take comments on what is in dir, a project
- * or a worktree: those of the projects that work in it, the ones inside it
- * first, in an order that stays put as projects change rank. Each is named
- * after its project and its terminal's title, else its role, with its
- * pane where that name is not its own. */
+ * or a worktree: those of the projects that work in it, the ones in
+ * project, the directory of the one it was opened from, first, then the
+ * ones inside it, in an order that stays put as projects change rank.
+ * Each is named after its project and its terminal's title, else its role,
+ * with its pane where that name is not its own. */
 export function reviewers(
   projects: {
     name: string; dir: string; worktrees: { dir: string }[];
     panes: { id: string; role: string | null; cwd: string | null; title?: string }[];
   }[],
   dir: string,
+  project: string,
 ): Reviewer[] {
   const agents = projects.filter((p) => p.dir === dir || p.worktrees.some((w) => w.dir === dir))
-    .flatMap((p) => p.panes.map((a) => ({ id: a.id, name: `${p.name} · ${a.title || a.role || "agent"}`, inside: within(dir, a.cwd) })));
+    .flatMap((p) => p.panes.map((a) => ({ id: a.id, name: `${p.name} · ${a.title || a.role || "agent"}`, own: p.dir === project, inside: within(dir, a.cwd) })));
   const labels = distinctLabels(agents);
-  return agents.map(({ id, inside }, i) => ({ id, label: labels[i], inside }))
-    .sort((x, y) => Number(y.inside) - Number(x.inside) || x.id.localeCompare(y.id));
+  return agents.map(({ id, own, inside }, i) => ({ id, label: labels[i], own, inside }))
+    .sort((x, y) => Number(y.own) - Number(x.own) || Number(y.inside) - Number(x.inside) || x.id.localeCompare(y.id));
 }
 
 /** Returns the agent to send comments to without asking, or null: the only
- * one offered, or the only one inside the diff. Any other choice would be
- * a guess, and the comments would go to an agent that knows nothing of them. */
+ * one, or the only one inside the diff, among those of the project it was
+ * opened from, or among all if that has none. Any other choice would be a
+ * guess, and the comments would go to an agent that knows nothing of them. */
 export function clearReviewer(agents: Reviewer[]): Reviewer | null {
-  const inside = agents.filter((a) => a.inside);
+  const own = agents.filter((a) => a.own);
+  const among = own.length ? own : agents;
+  const inside = among.filter((a) => a.inside);
   if (inside.length === 1) return inside[0];
-  return agents.length === 1 ? agents[0] : null;
+  return among.length === 1 ? among[0] : null;
 }
 
 type Receiving = Pick<State, "agents" | "controls" | "undelivered">;
