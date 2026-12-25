@@ -39,6 +39,27 @@
             state: present
           notify: reload apparmor
       tags: pi-sandbox
+    # systemd-boot instead of GRUB. Through GRUB, the firmware's memory map
+    # changed between boots on my Framework Laptop 13 (12th gen Intel), and the
+    # kernel then refuses to resume from hibernation. GRUB stays installed as a
+    # backup in the firmware's boot menu. The package copies every installed
+    # kernel to the EFI partition, about 110 MB each, so remove old ones first.
+    # Its loader isn't signed, so Secure Boot has to be off. Restart afterwards,
+    # before hibernating: files/root allows that even while GRUB is in use.
+    - block:
+        # Kernel options come from this file, not /etc/default/grub. Start with
+        # the ones in use, minus those the boot loader adds.
+        - shell: tr ' ' '\n' < /proc/cmdline | grep -vE '^(BOOT_IMAGE|initrd)=' | paste -sd' ' > /etc/kernel/cmdline
+          args:
+            creates: /etc/kernel/cmdline
+        - apt:
+            name: systemd-boot
+            state: present
+        - lineinfile:
+            path: /boot/efi/loader/loader.conf
+            regexp: '^timeout'
+            line: timeout 3
+      tags: systemd-boot
     # powertop auto-tune on boot
     - block:
         - apt:
