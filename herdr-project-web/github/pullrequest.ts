@@ -9,7 +9,7 @@ export type Run = {
 };
 
 // Check run conclusions and status states that count as failures.
-export const FAILED = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
+const FAILED = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
 
 // How each check run conclusion or status state counts; anything else,
 // such as a check run without a conclusion yet, is still running.
@@ -21,8 +21,7 @@ const RUN_STATES: Record<string, Run["state"]> = {
 // A pull request as GitHub's search finds it: its url, repo
 // ("owner/name"), the repo its branch is in (head, the same unless from
 // a fork), state (OPEN, MERGED or CLOSED), the rollup state of its checks,
-// or null without checks, the names of failed checks, each check and
-// its review decision.
+// or null without checks, each check and its review decision.
 export type PullRequest = {
   url: string;
   repo: string;
@@ -35,7 +34,6 @@ export type PullRequest = {
   state: string;
   draft: boolean;
   checks: string | null;
-  failed: string[];
   runs: Run[];
   review: string | null;
   // When it was merged, in ISO 8601, or null.
@@ -90,9 +88,6 @@ export function pullRequests(data: any): PullRequest[] {
     const commits = node.commits?.nodes?.length ? node.commits.nodes : [{}];
     const rollup = commits[0]?.commit?.statusCheckRollup ?? {};
     const contexts: any[] = rollup.contexts?.nodes ?? [];
-    const failed = [
-      ...new Set(contexts.filter((c) => FAILED.has(c.conclusion || c.state)).map((c) => c.name || c.context || "?")),
-    ].sort(byString);
     prs.push({
       url: node.url,
       repo: node.repository.nameWithOwner,
@@ -104,7 +99,6 @@ export function pullRequests(data: any): PullRequest[] {
       state: node.state,
       draft: node.isDraft,
       checks: rollup.state ?? null,
-      failed,
       runs: runs(contexts),
       review: node.reviewDecision ?? null,
       mergedAt: node.mergedAt ?? null,
@@ -132,9 +126,3 @@ export function repoName(url: string): string | null {
 export function label(pr: PullRequest): string {
   return `${pr.repo.split("/")[1]}#${pr.number}`;
 }
-
-/** Returns the message saying pr's checks failed. */
-export function failure(pr: PullRequest): string {
-  return "checks failed" + (pr.failed.length ? `: ${pr.failed.join(", ")}` : "");
-}
-

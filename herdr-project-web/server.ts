@@ -1,6 +1,5 @@
-// A localhost-only page showing what the watcher's checks and the agents'
-// notes say waits on the user, updated as they check and their files
-// change.
+// A localhost-only page showing the open projects, their agents and what
+// the watcher's checks found, updated as they check and files change.
 
 import { execFile } from "node:child_process";
 import { type FSWatcher, openSync, readFileSync, watch, writeSync } from "node:fs";
@@ -25,7 +24,7 @@ import { ask as headlessAsk, connectors } from "./headless.ts";
 import * as linear from "./checks/linear.ts";
 import { notesTexts } from "./checks/owners.ts";
 import { NESTED_PATHS, PAGE_PATHS } from "./pages.ts";
-import { type Checked, checkQueue } from "./checks/queues.ts";
+import { checkQueue } from "./checks/queues.ts";
 import { Schedule } from "./schedule.ts";
 import { batch } from "@preact/signals-core";
 import { AGAIN, effect } from "./store.ts";
@@ -174,14 +173,14 @@ function connected(): Promise<Set<string> | null> {
 // takes a while, starting once the pull requests have been checked, whose
 // projects they use.
 const QUEUE_INTERVAL = 1_800_000;
-const queues: [string, string, (texts: ReturnType<typeof notesTexts>) => Promise<Checked>][] = [
+const queues: [string, string, (texts: ReturnType<typeof notesTexts>) => Promise<unknown[]>][] = [
   ["Slack", slack.CONNECTOR, (texts) => slack.poll(texts, stateDir, pulls.latest()?.owners ?? {})],
   ["Linear", linear.CONNECTOR, (texts) => linear.poll(texts, stateDir, pulls.latest()?.owners ?? {})],
 ];
 const queueChecks = queues.map(([title, connector, check]) => new Schedule(async () => {
   const names = await connected();
   facts.setFound(title, await checkQueue(title, connector, names, () => check(notesTexts(projectRoot)),
-                                   facts.found.value.get(title) ?? null, () => new Date(), QUEUE_INTERVAL));
+                                         () => new Date(), QUEUE_INTERVAL));
 }, { every: QUEUE_INTERVAL, start: false, onError: logError }));
 
 // The watcher's terminal, which shows the pull requests.
@@ -193,8 +192,7 @@ try {
 }
 
 // Check the pull requests five minutes after each check ends, or 15s after
-// asked, keeping the last items, and the URLs the page links, when one
-// fails.
+// asked, keeping the URLs the page links when one fails.
 const PR_INTERVAL = 300_000;
 const pulls = new PullRequests(
   () => github.poll(projectRoot, join(stateDir, "pull-requests.json"), orgs!),
@@ -207,8 +205,7 @@ let queuing = false;
  * terminal and in what the board keeps. */
 function showPullCheck({ at, error, last }: PullChecked) {
   const check = error ? null : last;
-  const before = facts.found.value.get("Pull requests")?.items ?? [];
-  const shown = pullSection.shown(at, new Date(Date.now() + PR_INTERVAL), check, error, before);
+  const shown = pullSection.shown(at, new Date(Date.now() + PR_INTERVAL), check, error);
   batch(() => {
     if (check) boardStore.update(check);
     facts.setPulls(last);
@@ -281,7 +278,6 @@ const launcher = join(dotfiles, "bin/herdr-project");
 
 // What the picker's routes need.
 const picker: PickerServer = {
-  page: () => JSON.parse(last),
   projectRoot,
   launcher,
   planDeps: {

@@ -1,7 +1,7 @@
 // The page's view of what the watcher found: pull requests, Slack,
 // Linear and the rest of its sections.
 
-import { uniqueKeys } from "../project/inbox.ts";
+import { uniqueKeys } from "../text.ts";
 import { readiness, runsByState } from "../pulls/pulls.ts";
 import type { Run } from "../github/pullrequest.ts";
 import type { Entry, PullRequest, Section } from "../state.ts";

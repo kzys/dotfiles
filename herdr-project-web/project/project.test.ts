@@ -8,7 +8,7 @@ import { Project, checkoutOf, linkCheckout, namedCheckouts, projectFiles, readPr
 
 /** Returns the project in dir with nothing read of its files, where panes
  * show it. */
-const at = (dir: string, panes: AppPane[]) => new Project({ dir, readme: null, notes: [], worktrees: [], files: [] }, panes);
+const at = (dir: string, panes: AppPane[]) => new Project({ dir, readme: null, worktrees: [], files: [] }, panes);
 
 test("finds the checkout holding a directory", () => {
   assert.equal(checkoutOf("/home/me/repos/o/r/sub/dir", "/home/me"), "/home/me/repos/o/r");

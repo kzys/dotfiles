@@ -4,10 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  type PaneRecord, type PlanDeps, choices, inboxChoices, notes, paneRecords, plan, rowNotes,
+  type PaneRecord, type PlanDeps, choices, notes, paneRecords, plan, rowNotes,
 } from "./rows.ts";
 import { transcriptDir } from "../agents/sessions.ts";
-import type { State } from "../state.ts";
 
 const temp = () => mkdtempSync(join(tmpdir(), "rows-"));
 const pane = (o: Partial<PaneRecord>): PaneRecord => ({ agent: "claude", workspace: "w1", cwd: "/x", pane: "w1:p1", session: "", role: "", ...o });
@@ -68,27 +67,6 @@ test("says when a project has no notes or title", () => {
 const report = (role: string) => `${JSON.stringify({ message: { content: [{
   type: "tool_use", input: { command: `hc label "$HC_TERMINAL_ID" role=${role}` },
 }] } })}\n`;
-
-test("lists what waits on the user with the session it belongs to", () => {
-  const home = temp();
-  const dir = join(temp(), "20260101-a");
-  mkdirSync(dir);
-  transcript(home, dir, "s1", report("main"));
-  transcript(home, dir, "s2", report("other"));
-  const state = {
-    projects: [
-      { dir, title: "T", items: [{ mark: "you", role: "main", text: "decide" }, { mark: "?", role: "gone", text: "maybe" }] },
-      { dir: "/quiet", title: "Q", items: [] },
-    ],
-    unowned: [{ mark: "pr", role: null, text: "fix" }],
-  } as unknown as State;
-  const rows = inboxChoices([pane({ cwd: dir, session: "s2", role: "other" })], [], state, home);
-  assert.equal(rows.length, 4);
-  assert.equal(rows[1][2], "claude:s1");
-  assert.match(rows[1][3], /^ {4}claude +you +decide$/);
-  assert.deepEqual(rows[1][4], ["", "claude", "you", "decide"]);
-  assert.deepEqual(rows[3], ["new", "", "", "+ pr     fix", ["+", "pr", "fix"]]);
-});
 
 test("shows a session's role's notes, or all of them", () => {
   const home = temp();

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type PageFacts, pageState } from "./page-state.ts";
 
-const project = (dir: string, title: string) => ({ dir, readme: `---\ntitle: ${title}\n---\n`, notes: [], worktrees: [], files: [] });
+const project = (dir: string, title: string) => ({ dir, readme: `---\ntitle: ${title}\n---\n`, worktrees: [], files: [] });
 
 const facts = (over: Partial<PageFacts> = {}): PageFacts => ({
   appPanes: [

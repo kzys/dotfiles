@@ -23,14 +23,20 @@ An agent's directory is `.foreground.cwd` in `hc get <address>`, not the
 
 ## Questions
 
-Read the current state for every question, not your memory: the notes,
-`hc ls --json` for live agents, and `gh` for pull requests. Call a
-project by its `name` and directory.
+Read the current state for every question: `hc ls --json` for live agents,
+`gh` for pull requests, and the worktrees. Claude's memory, shared by all
+projects, says what was open when it was written, so check it against
+those. Call a project by its `name` and directory.
 
 - Which project worked on something: search all projects, closed ones
-  too: the notes (for a pull request, both its URL and `repo#123`), then
-  worktree branches, then transcripts under `~/.claude/projects`. Answer
-  with the project, the role, what is left, and whether an agent is live.
+  too: memory, their `README.md` and any notes (for a pull request, both
+  its URL and `repo#123`), then worktree branches, then transcripts under
+  `~/.claude/projects`. Answer with the project, the role, what is left, and whether an agent is live.
+- What waits on the user: collect agents that are blocked or ended on a
+  question, the user's open pull requests, worktrees with uncommitted or
+  unpushed work, and what memory and the `README.md` of open projects say
+  is open. Drop what turns out done, and list the rest, the most pressing
+  first, each with its project.
 - What is going on: answer on one screen. Start with the 3 to 5 things
   the user should do next, then open projects by theme, overlapping
   projects, out-of-date items, and projects to close.

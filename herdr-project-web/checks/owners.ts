@@ -3,7 +3,6 @@
 
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import type { Item } from "../project/inbox.ts";
 import { projectLabels, readReadme, roleNotes } from "../project/project.ts";
 
 // Who works on something: the project directory, and the role of the agent,
@@ -69,12 +68,6 @@ export function projectName(dir: string): string {
  * texts, the projects' notes, which hold its README.md if it has one. */
 export function projectNameIn(dir: string, texts: NotesText[]): string {
   return projectLabels(dir, texts.find(([project, role]) => project === dir && role === null)?.[2] ?? null).name;
-}
-
-/** Returns an inbox item for text with mark, belonging to found, or to
- * no project if found is null. */
-export function ownedItem(found: Owner | null | undefined, mark: string, text: string): Item {
-  return { project: found?.project ?? null, role: found?.role ?? null, mark, text };
 }
 
 /** Returns text padded with spaces to at least n characters, counting as

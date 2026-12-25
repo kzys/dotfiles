@@ -27,6 +27,8 @@ there:
 Read `README.md` first, if it exists. Ignore any `AGENT-*.md`, which are
 notes from an earlier setup: don't read, update or create them, unless
 the user asks about them or you are closing the project.
+`~/repos/kzys/dotfiles/2027.md` says what replaced them and how to move a
+machine that still uses them; read it only when asked to do that.
 
 Once the task is clear, grep `~/repos/kzys/LEARNINGS.md`, and
 `~/repos/<org>/LEARNINGS.md` of the GitHub organization it is about if

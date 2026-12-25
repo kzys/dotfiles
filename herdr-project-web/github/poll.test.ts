@@ -16,13 +16,11 @@ test("polls pull requests", async () => {
                      search(prNode(1, "me/one", { checks: "FAILURE", failed: ["test"] }))];
   const check = () => poll(join(root, "project"), join(root, "state/pull-requests.json"), [], async () => responses.shift());
   let found = await check();
-  assert.deepEqual(view(found).items, []);
   assert.deepEqual(view(found).rows.map((r) => [r.label, r.project, r.projectDir, r.checks]),
                    [["app#1", "one", project, "PENDING"], ["app#2", null, null, null]]);
   assert.equal(view(found).lines[0], `… ${"app#1".padEnd(24)} ${"one".padEnd(20)} PR 1`);
 
   found = await check();
-  assert.deepEqual(view(found).items, [{ project, role: null, mark: "pr", text: "app#1 checks failed: test: PR 1" }]);
   assert.ok(view(found).lines[0].startsWith("✗ app#1"));
 });
 

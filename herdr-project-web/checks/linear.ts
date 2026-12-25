@@ -3,8 +3,7 @@
 
 import { mkdirSync } from "node:fs";
 import * as headless from "../headless.ts";
-import type { Item } from "../project/inbox.ts";
-import { type NotesText, type Owner, escapeRegExp, ownedItem, projectName, projectOf } from "./owners.ts";
+import { type NotesText, type Owner, escapeRegExp, projectName, projectOf } from "./owners.ts";
 import { day } from "../day.ts";
 
 // The claude.ai connector the headless session needs.
@@ -102,20 +101,16 @@ export function entries(issues: Issue[], owners: Record<string, Owner | null>) {
 }
 
 /** Checks the Linear issues once with fetchIssues, run in stateDir, and
- * returns the rows of entries and inbox items for the issues waiting on the
- * user. texts are the projects' notes, and prOwners the projects of pull
+ * returns the rows of entries. texts are the projects' notes, and prOwners the projects of pull
  * requests by url. */
 export async function poll(
   texts: NotesText[],
   stateDir: string,
   prOwners: Record<string, Owner | null>,
   fetchIssues: (stateDir: string) => Promise<Issue[]> = fetch,
-): Promise<{ rows: unknown[]; items: Item[] }> {
+): Promise<unknown[]> {
   mkdirSync(stateDir, { recursive: true });
   const found = await fetchIssues(stateDir);
   const owners = Object.fromEntries(found.map((i) => [i.identifier, owner(i, texts, prOwners)]));
-  const items = found
-    .filter((i) => i.waiting_on_me)
-    .map((i) => ownedItem(owners[i.identifier], "linear", `${i.identifier}: ${i.summary}`));
-  return { rows: entries(found, owners), items };
+  return entries(found, owners);
 }

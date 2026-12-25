@@ -2,7 +2,6 @@
 // for the page.
 
 import type { AppPane } from "./herdr/pane.ts";
-import type { Item } from "./project/inbox.ts";
 import type { Run } from "./github/pullrequest.ts";
 import { Project, type ProjectRead, type ProjectView } from "./project/project.ts";
 
@@ -16,7 +15,6 @@ export type PullRequest = {
   draft: boolean;
   // The rollup state of its checks, like SUCCESS, or null without any.
   checks: string | null;
-  failed: string[];
   runs: Run[];
   review: string | null;
   project: string | null;
@@ -55,9 +53,9 @@ export type Entry = {
   projectDir: string | null;
 };
 
-// What the watcher found: its sections, its inbox items by source, the
-// URLs of the open pull requests it last found, and when, in ISO 8601.
-export type Watched = { sections: Section[]; inbox: Record<string, Item[]>; urls: string[]; at: string | null };
+// What the watcher found: its sections, the URLs of the open pull requests
+// it last found, and when, in ISO 8601.
+export type Watched = { sections: Section[]; urls: string[]; at: string | null };
 
 export type State = {
   // What the page shows of each agent besides what Herdr says, by pane.
@@ -68,8 +66,6 @@ export type State = {
   // When the watcher last reported them, in ISO 8601.
   watchedAt: string | null;
   projects: ProjectView[];
-  // What the watcher found that belongs to no project.
-  unowned: Item[];
   // The URLs of the open pull requests by their labels, like name#N.
   links: Record<string, string>;
   // What each agent pane is doing, like working or idle, by id, or null
@@ -109,23 +105,11 @@ export function agentStates(panes: AppPane[]): Record<string, string> {
 
 /** Returns the state for the page from watched, what the watcher found,
  * projects, the open projects as readProject read them, and panes, or null
- * before they have been read. Projects with something waiting on the user
- * come first, in the order given within each group. */
+ * before they have been read. */
 export function stateOf(watched: Watched | null, projects: ProjectRead[], panes: AppPane[] | null): State {
-  const all = projects.map((read) => new Project(read, panes ?? []));
-  const known = new Set(all.map((p) => p.dir()));
-  const byProject = new Map<string, Item[]>();
-  const unowned: Item[] = [];
-  for (const item of Object.values(watched?.inbox ?? {}).flat()) {
-    // Items of projects since removed or closed belong to none.
-    if (item.project === null || !known.has(item.project)) unowned.push(item);
-    else byProject.set(item.project, [...(byProject.get(item.project) ?? []), item]);
-  }
-
-  const shownProjects = all.map((p) => p.view(byProject.get(p.dir()) ?? []));
-  shownProjects.sort((a, b) => Number(!a.items.length) - Number(!b.items.length));
   return {
-    sections: watched?.sections ?? null, watchedAt: watched?.at ?? null, projects: shownProjects, unowned,
+    sections: watched?.sections ?? null, watchedAt: watched?.at ?? null,
+    projects: projects.map((read) => new Project(read, panes ?? []).view()),
     links: pullRequestLinks(watched?.urls ?? []), agents: panes && agentStates(panes),
   };
 }

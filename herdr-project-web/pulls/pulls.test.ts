@@ -13,7 +13,7 @@ test("keeps what the watcher found for one project", () => {
   // Projects can share a name, so only the directory tells them apart.
   const pr = (number: number, projectDir: string | null): PullRequest => ({
     url: `u${number}`, repo: "o/r", number, label: `r#${number}`, title: "t", draft: false,
-    checks: null, failed: [], runs: [], review: null, project: "same", projectDir,
+    checks: null, runs: [], review: null, project: "same", projectDir,
   });
   const entry = (label: string, projectDir: string | null): Entry =>
     ({ label, title: "t", url: null, waiting: false, project: "same", projectDir });
@@ -32,7 +32,7 @@ test("keeps what the watcher found for one project", () => {
 test("says where a pull request stands", () => {
   const pr: PullRequest = {
     url: "u", repo: "o/r", number: 1, label: "r#1", title: "t", draft: false,
-    checks: "SUCCESS", failed: [], review: null, project: null, projectDir: null,
+    checks: "SUCCESS", review: null, project: null, projectDir: null,
     runs: [{ name: "a", state: "passed", url: null }, { name: "b", state: "skipped", url: null }],
   };
   const running = [...pr.runs!, { name: "c", state: "running" as const, url: null }];

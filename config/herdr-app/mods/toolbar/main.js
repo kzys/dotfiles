@@ -3,10 +3,9 @@
 // the list. Narrower than 160px, as in a folded sidebar, the button is only
 // an icon.
 //
-// Always in the layout, it also opens what waits on the user when keys send
-// toolbar.inbox, and starts the router, if none runs, when it loads: when
-// the app starts, and when the layout is switched to. Its block can't be
-// hidden: a hidden one doesn't start or get commands.
+// Always in the layout, it also starts the router, if none runs, when it
+// loads: when the app starts, and when the layout is switched to. Its
+// block can't be hidden: a hidden one doesn't start or get commands.
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run, theme, openOverlay, nextCommand, checking, machines, spaces, terminals, exec, hc, home, notify } from "herdr";
@@ -22,11 +21,6 @@ const EXIT_CHECK_MS = 200;
 const NEW_SPACE_MS = 1000;
 // The first position in the list of spaces.
 const TOP = 1;
-
-/** Opens what waits on the user in the project picker. */
-function inbox() {
-  openOverlay({ mod: "project-picker", props: { inbox: true }, kind: "dialog", width: 0.8, height: 0.6 });
-}
 
 /** Asks before restarting the router, as that ends its conversation. */
 function askRestart() {
@@ -74,7 +68,6 @@ export default class Toolbar extends View {
     cx.spawn(async (cx) => {
       for (;;) {
         const command = await nextCommand();
-        if (command === "inbox") inbox();
         if (command === "restart") cx.spawn((cx) => this.exclusively(cx, () => this.restartRouter(cx)));
       }
     });

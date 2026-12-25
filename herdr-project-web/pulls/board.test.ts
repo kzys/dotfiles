@@ -9,7 +9,7 @@ import type { PullRequest as Pull } from "../github/pullrequest.ts";
 function pull(number: number, over: Partial<Pull> = {}): Pull {
   return {
     url: `https://github.com/org/app/pull/${number}`, repo: "org/app", head: "org/app", number, title: `PR ${number}`,
-    branch: `b${number}`, state: "OPEN", draft: false, checks: null, failed: [], runs: [], review: null,
+    branch: `b${number}`, state: "OPEN", draft: false, checks: null, runs: [], review: null,
     mergedAt: null, copilot: "none", copilotReviews: 0, ...over,
   };
 }

@@ -21,7 +21,7 @@ function changes(facts: InstanceType<typeof Facts>) {
 test("changes nothing for what was read the same again", () => {
   const facts = new Facts(signal({ moves: {}, asks: {}, colors: {} }));
   const panes = [pane("t1", "idle")];
-  const found: Found = { title: "Slack", section: null, items: [] };
+  const found: Found = { title: "Slack", section: null };
   facts.setAppPanes(panes);
   facts.setFound("Slack", found);
   facts.setProjects([], [["/p/a", "a"]]);

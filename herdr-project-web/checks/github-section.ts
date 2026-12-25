@@ -1,13 +1,11 @@
 // What / and the watcher's pane show of the user's pull requests: a
-// section listing the open ones, and inbox items for those that wait on
-// the user.
+// section listing the open ones.
 
-import type { Item } from "../project/inbox.ts";
-import { type Owner, ownedItem, pad } from "./owners.ts";
+import { type Owner, pad } from "./owners.ts";
 import type { PullRequest } from "../state.ts";
 import type { Found } from "./watched.ts";
 import type { PullCheck } from "../github/poll.ts";
-import { FAILED, type PullRequest as Pull, failure, label } from "../github/pullrequest.ts";
+import { type PullRequest as Pull, label } from "../github/pullrequest.ts";
 
 const MARKS: Record<string, string> = { SUCCESS: "✓", FAILURE: "✗", ERROR: "✗", PENDING: "…", EXPECTED: "…" };
 
@@ -46,41 +44,23 @@ export function table(rows: Row[]): string[] {
   );
 }
 
-/** Returns inbox items for the open pull requests in prs that wait on the
- * user: those whose checks failed, that have changes requested, or that
- * are approved with passing checks, with projects from owners. */
-export function waitingItems(prs: Pull[], owners: Record<string, Owner | null>): Item[] {
-  return prs.flatMap((pr) => {
-    if (pr.state !== "OPEN") return [];
-    let message: string;
-    if (FAILED.has(pr.checks ?? "")) message = failure(pr);
-    else if (pr.review === "CHANGES_REQUESTED") message = "changes requested";
-    else if (pr.review === "APPROVED" && (pr.checks === "SUCCESS" || pr.checks === null) && !pr.draft)
-      message = "approved, ready to merge";
-    else return [];
-    return [ownedItem(owners[pr.url], "pr", `${label(pr)} ${message}: ${pr.title}`)];
-  });
-}
-
-/** Returns the rows of listed for what check found, the lines of table
- * for them and the inbox items of waitingItems. */
-export function view(check: PullCheck): { rows: Row[]; lines: string[]; items: Item[] } {
+/** Returns the rows of listed for what check found, and the lines of table
+ * for them. */
+export function view(check: PullCheck): { rows: Row[]; lines: string[] } {
   const rows = listed(check.pulls, check.owners, check.names);
-  return { rows, lines: table(rows), items: waitingItems(check.pulls, check.owners) };
+  return { rows, lines: table(rows) };
 }
 
 /** Returns what the page shows of the pull requests from a check that
  * ran at at, next due at next, and found check, or failed with error. A
- * failed check keeps before, the items the one before found, and lists
- * no pull requests. */
-export function shown(at: Date, next: Date, check: PullCheck | null, error: string | null, before: Item[]): Found {
+ * failed check lists no pull requests. */
+export function shown(at: Date, next: Date, check: PullCheck | null, error: string | null): Found {
   const title = "Pull requests";
   const found = check && view(check);
   const lines = found ? found.lines : [`Cannot check pull requests: ${error}`];
   return {
     title,
     section: { title, at: at.toISOString(), next: next.toISOString(), lines, ...(found ? { pullRequests: found.rows } : {}) },
-    items: found ? found.items : before,
   };
 }
 

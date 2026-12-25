@@ -5,7 +5,7 @@ import { prNode, search } from "./fixtures.ts";
 
 test("reads pull requests", () => {
   const prs = pullRequests(search(prNode(1, "a", { checks: "FAILURE", failed: ["test", "lint"] }), prNode(2, "b"), {}));
-  assert.deepEqual(prs.map((p) => [p.number, p.checks, p.failed]), [[1, "FAILURE", ["lint", "test"]], [2, null, []]]);
+  assert.deepEqual(prs.map((p) => [p.number, p.checks]), [[1, "FAILURE"], [2, null]]);
   assert.equal(prs[0].repo, "org/app");
   assert.equal(prs[0].branch, "a");
   assert.deepEqual(prs[0].runs.map((r) => [r.name, r.state]), [["lint", "failed"], ["ok", "passed"], ["test", "failed"]]);

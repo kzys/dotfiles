@@ -94,9 +94,9 @@ Plain `claude` in a shell still works for fixing it.
 Its localhost-only page asks every agent a question at `/`: each gets it as
 the comments below do, and replies with `herdr-project --reply`, and the page
 shows the replies.
-At `/projects` it shows the open projects under `~/project`, with their agents
-and what their notes say waits on you, and how each worktree differs from
-where its branch left the remote's default branch.
+At `/projects` it shows the open projects under `~/project`, with their agents,
+and how each worktree differs from where its branch left the remote's default
+branch.
 A branch's diff starts from its pull request's base, for the open ones the
 watcher finds (yours, updated in the last two weeks), else the base chosen on
 the page, which `gh pr create` also uses, else the branch it was created from
