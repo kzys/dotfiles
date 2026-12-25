@@ -1,0 +1,2 @@
+// A GRUB or shim update can make GRUB the default boot loader again.
+DPkg::Post-Invoke { "if [ -x /usr/local/sbin/keep-systemd-boot-first ]; then /usr/local/sbin/keep-systemd-boot-first || true; fi"; };

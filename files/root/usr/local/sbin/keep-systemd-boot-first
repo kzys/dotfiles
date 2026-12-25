@@ -1,0 +1,13 @@
+#!/bin/sh
+# Put systemd-boot back at the front of the UEFI boot order if something, such
+# as a GRUB update, moved it. Resuming from hibernation fails through GRUB,
+# because the memory map then changes between boots.
+set -eu
+list=$(efibootmgr)
+id=$(printf '%s\n' "$list" | sed -nE 's/^Boot([0-9A-F]{4})\*?.*systemd-bootx64\.efi.*/\1/Ip' | head -n 1)
+order=$(printf '%s\n' "$list" | sed -n 's/^BootOrder: //p')
+[ -n "$id" ] || exit 0
+case $order in "$id"*) exit 0 ;; esac
+rest=$(printf '%s\n' "$order" | tr ',' '\n' | grep -vx "$id" | paste -sd, -)
+efibootmgr -q -o "$id${rest:+,$rest}"
+echo "Put systemd-boot first in the boot order again."
