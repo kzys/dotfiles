@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Point Claude Code's status line at bin/claude-statusline and its
-hooks at bin/agent-hook, and drop entries for deleted directories from
-~/.claude.json.
+hooks at bin/agent-hook, set its output style, and drop entries for
+deleted directories from ~/.claude.json.
 
 ~/.claude/settings.json also holds settings Claude Code writes itself, so
 it can't be a symlink into this repository like the other config files.
@@ -29,6 +29,8 @@ REPLACED_HOOKS = ['herdr-agent-state.sh', 'claude-herdr-session', 'claude-hook']
 # The status line shows countdowns, so rerun it while the session is
 # idle too.
 REFRESH_SECONDS = 60
+
+OUTPUT_STYLE = 'Concise'
 
 
 def update(settings, command):
@@ -73,6 +75,11 @@ def add_hooks(settings, command):
     if hooks == settings.get('hooks'):
         return settings
     return {**settings, 'hooks': hooks}
+
+
+def add_output_style(settings):
+    """settings with OUTPUT_STYLE, whatever style they set."""
+    return {**settings, 'outputStyle': OUTPUT_STYLE}
 
 
 def gone(path):
@@ -135,7 +142,7 @@ def save(path, data):
 def main():
     settings = load(SETTINGS)
     try:
-        updated = add_hooks(update(settings, str(STATUSLINE)), str(HOOK))
+        updated = add_output_style(add_hooks(update(settings, str(STATUSLINE)), str(HOOK)))
     except ValueError as e:
         sys.exit(f'{SETTINGS}: {e}')
     if updated != settings:
