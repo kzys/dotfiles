@@ -92,6 +92,17 @@ class TestAddHooks:
         assert install_claude.add_hooks(settings, '/x/agent-hook') is settings
 
 
+class TestAddOutputStyle:
+    def test_sets_the_style_and_keeps_the_rest(self):
+        assert (
+            install_claude.add_output_style({'theme': 'auto'})
+            == {'theme': 'auto', 'outputStyle': 'Concise'})
+
+    def test_keeps_a_style_set_by_hand(self):
+        settings = {'outputStyle': 'Explanatory'}
+        assert install_claude.add_output_style(settings) == settings
+
+
 class TestPruneProjects:
     def test_drops_deleted_directories_under_home(self):
         state = {'projects': {'/h/a': {'x': 1}, '/h/gone': {}}, 'other': 1}
