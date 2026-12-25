@@ -8,6 +8,8 @@
 # the Trash. Docker volumes are kept. With -n, print what would be
 # removed instead.
 #
+# What was removed is appended to ~/.local/state/reclaim.log.
+#
 # usage: reclaim [-n] [dir...]
 
 set -eu
@@ -23,26 +25,64 @@ for a; do
     esac
 done
 
-if [ $# -gt 0 ] && { pgrep -x cargo || pgrep -x rustc; } >/dev/null; then
-    echo "reclaim: cargo is running; not removing target directories" >&2
-    skip_targets=1
+log=/dev/null
+if [ -z "$dry" ]; then
+    log=${XDG_STATE_HOME:-$HOME/.local/state}/reclaim.log
+    mkdir -p "$(dirname "$log")"
 fi
 
+# Append a line to the log, with the time.
+note() {
+    printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*" >>"$log"
+}
+
+# Print a message to stderr and the log.
+warn() {
+    echo "reclaim: $*" >&2
+    note "$*"
+}
+
+# Run a command, sending its output to the log as well as stdout.
 run() {
     if [ -n "$dry" ]; then
         echo "would run: $*"
     else
-        "$@" || echo "reclaim: failed: $*" >&2
+        note "run: $*"
+        # tee hides the exit status, so pass a failure around it on fd 3.
+        {
+            failed=$({ { "$@" 2>&1 3>&- || echo 1 >&3; } | tee -a "$log" >&4; } 3>&1)
+        } 4>&1
+        [ -z "$failed" ] || warn "failed: $*"
     fi
+}
+
+# Run a command that lists what is about to be removed, sending its
+# output to the log only.
+list() {
+    [ -z "$dry" ] || return 0
+    note "list: $*"
+    "$@" >>"$log" 2>&1 || warn "failed: $*"
+}
+
+# Print and log the size of a path, if it exists.
+size() {
+    [ -e "$1" ] || return 0
+    { du -sh "$1" 2>/dev/null || true; } | tee -a "$log"
 }
 
 remove() {
     [ -e "$1" ] || return 0
-    du -sh "$1" 2>/dev/null || true
-    [ -n "$dry" ] || rm -rf "$1" || echo "reclaim: failed: rm -rf $1" >&2
+    size "$1"
+    [ -n "$dry" ] || run rm -rf "$1"
 }
 
-df -h "$HOME" | tail -1
+note "start in $PWD: reclaim $*"
+df -h "$HOME" | tail -1 | tee -a "$log"
+
+if [ $# -gt 0 ] && { pgrep -x cargo || pgrep -x rustc; } >/dev/null; then
+    warn "cargo is running; not removing target directories"
+    skip_targets=1
+fi
 
 if [ $# -gt 0 ] && [ -z "${skip_targets:-}" ]; then
     find "$@" \( -name .git -o -name node_modules \) -prune -o \
@@ -55,10 +95,17 @@ for d in goimports Cypress; do
     remove "$HOME/Library/Caches/$d"
 done
 
-command -v uv >/dev/null && run uv cache clean -q
-command -v brew >/dev/null && run brew cleanup -s -q
-command -v go >/dev/null && run go clean -modcache
-command -v npm >/dev/null && run npm cache clean --force
+command -v uv >/dev/null && run uv cache clean
+command -v brew >/dev/null && run brew cleanup -s
+# Go and npm don't say how much they remove.
+if command -v go >/dev/null; then
+    size "$(go env GOMODCACHE)"
+    run go clean -x -modcache
+fi
+if command -v npm >/dev/null; then
+    size "$(npm config get cache)/_cacache"
+    run npm cache clean --force
+fi
 command -v pnpm >/dev/null && run pnpm store prune
 command -v limactl >/dev/null && run limactl prune
 # Lima VM disks are often large and can't be rebuilt, so ask about each.
@@ -74,7 +121,10 @@ if command -v limactl >/dev/null && [ -t 0 ]; then
             read -r answer || answer=
         fi
         case $answer in
-        [yY]*) run limactl delete "$name" ;;
+        [yY]*)
+            note "Lima VM $name: $size $dir"
+            run limactl delete "$name"
+            ;;
         esac
     done
 fi
@@ -87,6 +137,8 @@ if [ "$(uname)" = Darwin ] && [ -t 0 ]; then
     fi
     case $answer in
     [yY]*)
+        list osascript -e 'tell application "Finder" to set names to name of items of trash' \
+            -e "set AppleScript's text item delimiters to linefeed" -e 'names as text'
         run osascript -e 'with timeout of 3600 seconds' \
             -e 'tell application "Finder" to empty trash' -e 'end timeout'
         ;;
@@ -129,9 +181,14 @@ if ! docker_up && [ -z "$dry" ] && [ -t 0 ] &&
 fi
 
 if docker_up; then
+    # The prune prints only the IDs of the containers it removes.
+    list docker container ls -a --no-trunc --filter status=created \
+        --filter status=exited --filter status=dead
     run docker system prune -af
 else
-    echo "reclaim: docker is not running; skipping" >&2
+    warn "docker is not running; skipping"
 fi
 
-df -h "$HOME" | tail -1
+df -h "$HOME" | tail -1 | tee -a "$log"
+note "end"
+[ -n "$dry" ] || echo "reclaim: logged to $log"
