@@ -5,6 +5,11 @@
       systemd_service:
         daemon_reload: true
         scope: user
+    - name: restart powerdevil
+      systemd_service:
+        name: plasma-powerdevil.service
+        state: restarted
+        scope: user
   tasks:
     # The services find this checkout through $DOTFILES, which install.sh
     # sets in the user manager.
@@ -43,3 +48,20 @@
         state: stopped
         scope: user
       when: not atlassian_env.stat.exists
+    # On battery, sleep and then hibernate. KDE only offers this once root.yml
+    # has allowed hibernation.
+    - community.general.kdeconfig:
+        path: ~/.config/powerdevilrc
+        values:
+          # Standby, then hibernate
+          - groups: [Battery, SuspendAndShutdown]
+            key: SleepMode
+            value: "3"
+          - groups: [LowBattery, SuspendAndShutdown]
+            key: SleepMode
+            value: "3"
+          # Hibernate
+          - group: BatteryManagement
+            key: BatteryCriticalAction
+            value: "2"
+      notify: restart powerdevil

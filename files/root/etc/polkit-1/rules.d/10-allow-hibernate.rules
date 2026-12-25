@@ -1,0 +1,10 @@
+// Ubuntu turns hibernation off for users. Resuming works on my laptop when it
+// boots through systemd-boot, but not through GRUB. The first rule to answer
+// wins, so this file has to sort before com.ubuntu.desktop.rules.
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.login1.hibernate" &&
+        subject.active == true && subject.local == true &&
+        subject.isInGroup("sudo")) {
+            return polkit.Result.YES;
+    }
+});

@@ -5,8 +5,8 @@ This is my configuration files from day-to-day computers to
 
 ```
 ./install.sh
-ansible-playbook user.yml
 sudo ansible-playbook root.yml
+ansible-playbook user.yml
 ```
 
 `install.sh` links dotfiles into place, so edits apply right away. The

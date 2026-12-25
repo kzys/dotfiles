@@ -8,6 +8,10 @@
         daemon_reload: true
     - name: reload apparmor
       command: apparmor_parser -r -T -W /etc/apparmor.d/bwrap
+    - name: restart upower
+      systemd_service:
+        name: upower.service
+        state: restarted
   tasks:
     # files/root mirrors the paths it installs to. Git keeps only the
     # executable bit, so set the rest here rather than from the checkout.
@@ -30,6 +34,7 @@
       notify:
         - reload systemd
         - reload apparmor
+        - restart upower
       tags: always
     # bin/pino runs pi under bubblewrap, which needs the profile in files/root to
     # create a user namespace.
