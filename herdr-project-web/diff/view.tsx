@@ -310,7 +310,7 @@ export function WorktreeDiffView({ dir, project, query, state }: { dir: string; 
   };
   const files = (fetched?.fileDiffs ?? []).map((f) => ({ ...f, hunks: expandedOf(f)?.hunks ?? f.hunks }));
   const wt = fetched && { ...fetched, fileDiffs: files };
-  const sender = useSender(review, wt, state);
+  const sender = useSender(review, wt, project, state);
   const drafter = useDrafter(review, dir);
   const expand = async (original: FileDiff, i: number, end: End) => {
     const hunks = expandedOf(original)?.hunks ?? original.hunks;

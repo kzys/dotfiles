@@ -72,7 +72,7 @@ test("starts Claude with PROJECT.md and its origin", () => {
   const from = agentCommand("claude", [], "/p", "/work", options(dir));
   assert.deepEqual(from.args.slice(2, 7),
                    ["--add-dir", "/work", "--append-system-prompt-file", join(dir, "PROJECT.md"), "--append-system-prompt"]);
-  assert.match(from.args.at(-1)!, /launched from `\/work`.*notes in `\/p`/);
+  assert.match(from.args.at(-1)!, /launched from `\/work`.*`README.md` in `\/p`/);
   assert.equal(from.env.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD, "1");
 });
 

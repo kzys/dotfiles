@@ -110,7 +110,7 @@ export function agentCommand(
 ): Command {
   const note = origin
     ? `This session was launched from \`${origin}\`, outside ~/project, so \`${directory}\` was made as its project's directory. `
-      + `Work on what is in \`${origin}\` as Checkouts says, keeping your notes in \`${directory}\`.`
+      + `Work on what is in \`${origin}\` as Checkouts says, and keep the project's \`README.md\` in \`${directory}\`.`
     : null;
   const text = instructions(dotfiles) + (note ? `\n\n${note}` : "");
   const extra: string[] = [];

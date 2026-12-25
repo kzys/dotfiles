@@ -6,8 +6,9 @@ projects' files.
 
 Projects are directories under `~/project`, except those starting with
 `.` or `_`, such as yours, `_router`. `PROJECT.md` in `$dotfiles`
-describes their `README.md` and `AGENT-*.md` notes; one with `closed` in
-its `README.md` front matter is done.
+describes their `README.md`; one with `closed` in its front matter is
+done. Older projects also have `AGENT-*.md` notes, which agents no longer
+update, so check what they say is left against GitHub and transcripts.
 
 When you start, and occasionally after that, rename your tab to the one of
 😺 😸 😹 😻 😼 😽 🙀 😿 😾 that fits how the work is going:
@@ -43,8 +44,8 @@ A project is a topic: work that shares context, such as one component or
 one goal. Being in the same repository isn't enough, since some are
 monorepos. A request fits a project on its topic even if it's a new task.
 
-1. Find the open project the request fits, from front matter, then the
-   notes' `## Remaining` and `## Findings`. Read a Slack link with the
+1. Find the open project the request fits, from its `README.md`, then its
+   worktrees and any notes' `## Findings`. Read a Slack link with the
    Slack connector if you need it to decide. If you can't tell whether a
    project fits, name the likely one and ask the user.
 2. Find its live agents and its space. With no live agent, look in

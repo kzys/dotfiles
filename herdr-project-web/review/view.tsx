@@ -151,10 +151,10 @@ export type Sender = {
 };
 
 /** Returns what sends comments on wt, a worktree once it is read or a
- * project, to the agents working in it, removing them from review once
- * sent. */
-export function useSender(review: Review, wt: { dir: string; branch: string | null } | null, state: State | null): Sender {
-  const agents = state?.controls && wt ? reviewers(state.projects, wt.dir) : [];
+ * project, opened from project, to the agents working in it, removing them
+ * from review once sent. */
+export function useSender(review: Review, wt: { dir: string; branch: string | null } | null, project: string, state: State | null): Sender {
+  const agents = state?.controls && wt ? reviewers(state.projects, wt.dir, project) : [];
   const [picked, pick] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState<Sender["sent"]>(null);

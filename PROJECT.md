@@ -14,7 +14,7 @@ there:
 ~/project/
 └── <date>-<id>/           this project's directory
     ├── README.md          the project, for all agents
-    ├── AGENT-<role>.md    each agent's notes
+    ├── AGENT-<role>.md    deprecated: notes from an earlier setup
     ├── <worktree>/        git worktrees for branches
     └── ...                scripts, logs and data
 
@@ -24,9 +24,9 @@ there:
     └── <repo>/            a checkout of its repository
 ```
 
-Read `README.md` and the `## Remaining` and `## Findings` sections of
-each `AGENT-*.md` first, if they exist; read their logs only when you
-need the history of earlier work.
+Read `README.md` first, if it exists. Ignore any `AGENT-*.md`, which are
+notes from an earlier setup: don't read, update or create them, unless
+the user asks about them or you are closing the project.
 
 Once the task is clear, grep `~/repos/kzys/LEARNINGS.md`, and
 `~/repos/<org>/LEARNINGS.md` of the GitHub organization it is about if
@@ -51,57 +51,11 @@ name: <name>
   `~/repos` directly rather than in worktrees here, as
   a YAML list of `~/repos/<org>/<repo>`. Worktrees here are found on
   their own and need no entry. Without it, any `~/repos/<org>/<repo>`
-  that `README.md` or the `AGENT-*.md` notes mention counts instead.
+  that `README.md` mentions counts instead.
 
 Write `README.md` if it doesn't exist; otherwise change it only when the
-topic itself changes, not for a new task on it.
-
-## `AGENT-<role>.md`
-
-Each agent keeps its notes in `AGENT-<role>.md`, where `<role>` is a
-short name for its part, such as `main` or `reviewer`, in this shape:
-
-```
-## Remaining
-
-- [you] <item>
-
-## Findings
-
-- <fact>
-
-## Log
-
-- 2026-10-16 14:50 PDT <entry>
-```
-
-- `closed`: added only when the role is closed, as front matter at the
-  top of the file (see Closing your role). A link to what carries the
-  role's outcome, such as a pull request or a ticket, or a few words on
-  it if nothing does.
-- `## Remaining`: what's left to do or decide; keep it current, since a
-  pane shows it to the user. Each item is a line starting with `- `,
-  followed by `[you]` when it waits on the user to decide or do
-  something, `[wait]` when it waits on someone else or on CI, or
-  `[cleanup]` when it is something to tidy up, such as a worktree, a
-  branch, a test cluster or a cordoned node.
-  The user's inbox lists the `[you]` items. Remove items once they are
-  done, including pull requests that merged or closed.
-- `## Findings`: short facts that other agents here would need, such as
-  how a system behaves, a constraint or a decision. Fix or drop those
-  that turn out wrong.
-- `## Log`: what you have done, each entry starting with the date, time
-  and zone. It ends the file and only grows, so append entries with
-  `>>` instead of editing it, and read the file only up to `## Log`
-  when updating the other sections.
-
-Write only to your own file. When resuming another agent's work, keep
-using its file, but only if that agent has stopped: if another agent is
-live in this directory, it is still working, so pick a role of your own,
-as you do for a new task. An agent's directory is `.foreground.cwd` in
-`hc get <address>`; the `cwd` in `hc ls` can be out of date. Check the
-time with `date` when the session starts, and update your notes about
-every hour, and before you finish.
+topic itself changes or the user makes a decision that later agents need,
+not for a new task on it. Don't keep a log or a to-do list in it.
 
 ## Checkouts
 
@@ -129,9 +83,10 @@ curl -s -X POST --unix-socket "${XDG_STATE_HOME:-$HOME/.local/state}/herdr-proje
 ## Herdr
 
 Your role is `main`, unless you have a new task and another agent is
-live or has notes here: then pick your own. Create your notes file as
-soon as you have a role, so that others see it is taken. Report a role
-other than `main` at the start of every session, including resumed ones.
+live here: then pick your own. Report a role other than `main` at the
+start of every session, including resumed ones. An agent's directory is
+`.foreground.cwd` in `hc get <address>`; the `cwd` in `hc ls` can be out
+of date.
 In the Herdr app, where `$HC_TERMINAL_ID` is set:
 
 ```
@@ -141,40 +96,20 @@ hc label "$HC_TERMINAL_ID" role=<role>
 About 5 minutes after the session started, once the task is clear,
 write `README.md` if needed. The space takes its name from there.
 
-## Closing your role
-
-When the user says your task is done, close your role: add this front
-matter to the top of your notes and empty `## Remaining`, keeping `##
-Findings` for the other agents. You may cut your log down to what the
-link and your findings don't already say. If you take the role up again,
-remove it.
-
-```
----
-closed: <link>
----
-```
-
-If no other role has anything left, ask the user whether to close the
-project too.
-
 ## Closing the project
 
 When the user says the project is done, close it, so that its directory
 can be deleted:
 
-1. Read every `.md` file in this directory, including other agents'
-   notes, and make sure nothing is left behind: each open item is done,
-   or carried by what you close the project with.
-2. Keep what a later task would need to know, starting from every
-   agent's `## Findings`, such as how a system behaves, a fix that
-   worked or a step that is easy to get wrong. Append it to
+1. Read every `.md` file in this directory, including any `AGENT-*.md`,
+   and make sure nothing is left behind: each open item is done, or
+   carried by what you close the project with.
+2. Save what a later task would need to know to your memory, unless it is
+   already there. If you have no memory, append it to
    `~/repos/<org>/LEARNINGS.md` for the GitHub organization it is about,
-   or `~/repos/kzys/LEARNINGS.md` if it is about none, under a heading
-   for the system or topic, unless it is already there. Leave out this
+   or `~/repos/kzys/LEARNINGS.md` if it is about none. Leave out this
    project's history.
-3. Follow the closing rules below, if any, then empty your
-   `## Remaining` section.
+3. Follow the closing rules below, if any.
 4. Offer to delete the directory, after checking that no other agent
    is live in it, and listing what else
    it holds, such as scripts, logs and data. Delete it only if the user
