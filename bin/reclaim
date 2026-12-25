@@ -1,137 +1,289 @@
-#!/bin/sh
-# Free disk space by removing build output and caches that are rebuilt
-# or re-downloaded on demand: Cargo target directories (those holding a
-# CACHEDIR.TAG) under the given directories, if any, package-manager
-# and tool caches, Lima's download cache, and Docker images, containers
-# and build cache not used by a container. When run from a terminal,
-# it also offers to delete each stopped Lima VM and, on macOS, to empty
-# the Trash. Docker volumes are kept. With -n, print what would be
-# removed instead.
-#
-# usage: reclaim [-n] [dir...]
+#!/usr/bin/env python3
+"""Free disk space by removing build output and caches that are rebuilt or
+re-downloaded on demand.
 
-set -eu
+This removes Cargo target directories (those holding a CACHEDIR.TAG) under
+the given directories, if any, package-manager and tool caches, Lima's
+download cache, and Docker images, containers and build cache not used by a
+container.  When run from a terminal, it also offers to delete each stopped
+Lima VM and, on macOS, to empty the Trash.  Docker volumes are kept.
 
-dry=
-if [ "${1:-}" = -n ]; then
-    dry=1
-    shift
-fi
-for a; do
-    case $a in
-    -*) echo "usage: reclaim [-n] [dir...]" >&2; exit 2 ;;
-    esac
-done
+What was removed is appended to ~/.local/state/reclaim.log.
+"""
 
-if [ $# -gt 0 ] && { pgrep -x cargo || pgrep -x rustc; } >/dev/null; then
-    echo "reclaim: cargo is running; not removing target directories" >&2
-    skip_targets=1
-fi
+# Standard library and Python 3.9 only: macOS may have nothing newer.
+import argparse
+import os
+import platform
+import shlex
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
 
-run() {
-    if [ -n "$dry" ]; then
-        echo "would run: $*"
-    else
-        "$@" || echo "reclaim: failed: $*" >&2
-    fi
-}
+# Only touch Docker Desktop, whatever DOCKER_HOST or the current context says.
+DOCKER = ('docker', '--context', 'desktop-linux')
+DOCKER_APP = Path('/Applications/Docker.app')
 
-remove() {
-    [ -e "$1" ] || return 0
-    du -sh "$1" 2>/dev/null || true
-    [ -n "$dry" ] || rm -rf "$1" || echo "reclaim: failed: rm -rf $1" >&2
-}
 
-df -h "$HOME" | tail -1
+def output(*cmd):
+    """What a command prints to stdout, stripped; empty if it fails."""
+    result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            encoding='utf-8', errors='replace')
+    return result.stdout.strip() if result.returncode == 0 else ''
 
-if [ $# -gt 0 ] && [ -z "${skip_targets:-}" ]; then
-    find "$@" \( -name .git -o -name node_modules \) -prune -o \
-        -type d -name target -exec test -f {}/CACHEDIR.TAG \; -print -prune 2>/dev/null |
-        while IFS= read -r d; do remove "$d"; done
-fi
-# TODO: Offer to remove stale Git worktrees under the given directories.
 
-for d in goimports Cypress; do
-    remove "$HOME/Library/Caches/$d"
-done
+def disk_usage(path):
+    """The size of a path as du prints it, such as "1.2G"."""
+    # du fails if it can't read everything, but still prints a total.
+    result = subprocess.run(['du', '-sh', path], stdout=subprocess.PIPE,
+                            stderr=subprocess.DEVNULL, encoding='utf-8', errors='replace')
+    return result.stdout.partition('\t')[0].strip()
 
-command -v uv >/dev/null && run uv cache clean -q
-command -v brew >/dev/null && run brew cleanup -s -q
-command -v go >/dev/null && run go clean -modcache
-command -v npm >/dev/null && run npm cache clean --force
-command -v pnpm >/dev/null && run pnpm store prune
-command -v limactl >/dev/null && run limactl prune
-# Lima VM disks are often large and can't be rebuilt, so ask about each.
-if command -v limactl >/dev/null && [ -t 0 ]; then
-    for name in $(limactl list --format '{{if eq .Status "Stopped"}}{{.Name}}{{end}}' 2>/dev/null); do
-        dir=$(limactl list --format '{{.Dir}}' "$name") || continue
-        size=$(du -sh "$dir" 2>/dev/null | awk '{ print $1 }')
-        answer=y
-        if [ -n "$dry" ]; then
-            echo "$size	$dir"
-        else
-            printf 'reclaim: Delete the stopped Lima VM %s (%s)? [y/N] ' "$name" "$size"
-            read -r answer || answer=
-        fi
-        case $answer in
-        [yY]*) run limactl delete "$name" ;;
-        esac
-    done
-fi
-# Emptying the Trash can't be undone, so ask first.
-if [ "$(uname)" = Darwin ] && [ -t 0 ]; then
-    answer=y
-    if [ -z "$dry" ]; then
-        printf 'reclaim: Empty the Trash? [y/N] '
-        read -r answer || answer=
-    fi
-    case $answer in
-    [yY]*)
-        run osascript -e 'with timeout of 3600 seconds' \
-            -e 'tell application "Finder" to empty trash' -e 'end timeout'
-        ;;
-    esac
-fi
-# Only touch Docker Desktop, whatever DOCKER_HOST or the current
-# context says.
-docker() {
-    command docker --context desktop-linux "$@"
-}
 
-# docker info hangs while Docker Desktop is stopped.
-docker_up() {
-    command -v docker >/dev/null || return 1
-    docker info >/dev/null 2>&1 &
-    pid=$!
-    (sleep 5; kill "$pid") >/dev/null 2>&1 &
-    timer=$!
-    wait "$pid" && up=0 || up=1
-    { kill "$timer" && wait "$timer"; } 2>/dev/null || true
-    return "$up"
-}
+def cargo_running():
+    return any(output('pgrep', '-x', name) for name in ('cargo', 'rustc'))
 
-# Docker Desktop's VM disk is often the biggest single item, so offer
-# to start it rather than skip.
-if ! docker_up && [ -z "$dry" ] && [ -t 0 ] &&
-    [ "$(uname)" = Darwin ] && [ -d /Applications/Docker.app ]; then
-    printf 'reclaim: Docker is not running. Start it to prune? [y/N] '
-    read -r answer || answer=
-    case $answer in
-    [yY]*)
-        open -a Docker
-        i=0
-        until docker_up || [ $i -ge 24 ]; do
-            sleep 5
-            i=$((i + 1))
-        done
-        ;;
-    esac
-fi
 
-if docker_up; then
-    run docker system prune -af
-else
-    echo "reclaim: docker is not running; skipping" >&2
-fi
+def cargo_targets(top):
+    """Cargo target directories at or under top, without following symlinks.
 
-df -h "$HOME" | tail -1
+    As with find, a symlink given with a trailing slash is followed.
+    """
+    if os.path.islink(top):
+        return
+    for root, dirs, files in os.walk(top):
+        # Without normpath, the name is empty after a trailing slash.
+        name = os.path.basename(os.path.normpath(root))
+        if name in ('.git', 'node_modules'):
+            dirs.clear()
+        elif name == 'target' and 'CACHEDIR.TAG' in files:
+            dirs.clear()
+            yield root
+
+
+def docker_up():
+    if not shutil.which('docker'):
+        return False
+    try:
+        # docker info hangs while Docker Desktop is stopped.
+        result = subprocess.run([*DOCKER, 'info'], stdout=subprocess.DEVNULL,
+                                stderr=subprocess.DEVNULL, timeout=5)
+    except subprocess.TimeoutExpired:
+        return False
+    return result.returncode == 0
+
+
+def ask(question):
+    """The user's answer to a yes-or-no question; no unless they say yes."""
+    try:
+        return input(f'reclaim: {question} [y/N] ').lower().startswith('y')
+    except EOFError:
+        return False
+
+
+class Reclaim:
+    """One run.
+
+    log is a text file to append to.  ask takes a question and returns
+    whether the answer is yes; it is None if there is nobody to ask.
+    """
+
+    def __init__(self, home, log, dry=False, ask=None, macos=False):
+        self.home = home
+        self.log = log
+        self.dry = dry
+        self.ask = ask
+        self.macos = macos
+        self.log_failed = False
+
+    def write(self, text):
+        """Append to the log, carrying on if the disk is too full for that."""
+        try:
+            self.log.write(text)
+            self.log.flush()
+        except OSError as error:
+            if not self.log_failed:
+                print(f'reclaim: cannot write the log: {error}', file=sys.stderr, flush=True)
+            self.log_failed = True
+
+    def note(self, message):
+        """Log a message with the time."""
+        self.write(f'{time.strftime("%Y-%m-%d %H:%M:%S")} {message}\n')
+
+    def show(self, line):
+        """Print and log a line."""
+        print(line, flush=True)
+        self.write(f'{line}\n')
+
+    def warn(self, message):
+        """Print a message to stderr and log it."""
+        print(f'reclaim: {message}', file=sys.stderr, flush=True)
+        self.note(message)
+
+    def run(self, *cmd):
+        """Run a command, printing and logging its output."""
+        if self.dry:
+            print(f'would run: {shlex.join(cmd)}')
+            return
+        self.note(f'run: {shlex.join(cmd)}')
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                              encoding='utf-8', errors='replace') as process:
+            for line in process.stdout:
+                self.show(line.rstrip('\n'))
+        if process.returncode != 0:
+            self.warn(f'failed: {shlex.join(cmd)}')
+
+    def list(self, *cmd):
+        """Log the output of a command that lists what is about to be removed."""
+        if self.dry:
+            return
+        self.note(f'list: {shlex.join(cmd)}')
+        result = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                encoding='utf-8', errors='replace')
+        self.write(result.stdout)
+        if result.returncode != 0:
+            self.warn(f'failed: {shlex.join(cmd)}')
+
+    def confirm(self, question):
+        return self.dry or self.ask(question)
+
+    def size(self, path):
+        """Print and log the size of a path, if it exists."""
+        if os.path.exists(path):
+            self.show(f'{disk_usage(path)}\t{path}')
+
+    def remove(self, path):
+        if os.path.exists(path):
+            self.size(path)
+            self.run('rm', '-rf', str(path))
+
+    def free_space(self):
+        self.show(output('df', '-h', str(self.home)).rpartition('\n')[2])
+
+    # TODO: Offer to remove stale Git worktrees under the given directories.
+    def targets(self, dirs):
+        if not dirs:
+            return
+        if cargo_running():
+            self.warn('cargo is running; not removing target directories')
+            return
+        for top in dirs:
+            for target in cargo_targets(top):
+                self.remove(target)
+
+    def caches(self):
+        for name in ('goimports', 'Cypress'):
+            self.remove(self.home / 'Library' / 'Caches' / name)
+        if shutil.which('uv'):
+            self.run('uv', 'cache', 'clean')
+        if shutil.which('brew'):
+            self.run('brew', 'cleanup', '-s')
+        # Go and npm don't say how much they remove.
+        if shutil.which('go'):
+            self.size(output('go', 'env', 'GOMODCACHE'))
+            self.run('go', 'clean', '-x', '-modcache')
+        if shutil.which('npm'):
+            self.size(os.path.join(output('npm', 'config', 'get', 'cache'), '_cacache'))
+            self.run('npm', 'cache', 'clean', '--force')
+        if shutil.which('pnpm'):
+            self.run('pnpm', 'store', 'prune')
+        if shutil.which('limactl'):
+            self.run('limactl', 'prune')
+
+    def lima_vms(self):
+        """Offer to delete stopped VMs.
+
+        Their disks are often large and can't be rebuilt, so ask about each.
+        """
+        if not self.ask or not shutil.which('limactl'):
+            return
+        stopped = output('limactl', 'list', '--format',
+                         '{{if eq .Status "Stopped"}}{{.Name}}{{end}}')
+        for name in stopped.split():
+            path = output('limactl', 'list', '--format', '{{.Dir}}', name)
+            if not path:
+                continue
+            size = disk_usage(path)
+            if self.dry:
+                print(f'{size}\t{path}')
+            if self.confirm(f'Delete the stopped Lima VM {name} ({size})?'):
+                self.note(f'Lima VM {name}: {size} {path}')
+                self.run('limactl', 'delete', name)
+
+    def trash(self):
+        """Offer to empty the Trash, which can't be undone."""
+        if not self.ask or not self.macos or not self.confirm('Empty the Trash?'):
+            return
+        self.list('osascript',
+                  '-e', 'tell application "Finder" to set names to name of items of trash',
+                  '-e', "set AppleScript's text item delimiters to linefeed",
+                  '-e', 'names as text')
+        self.run('osascript', '-e', 'with timeout of 3600 seconds',
+                 '-e', 'tell application "Finder" to empty trash', '-e', 'end timeout')
+
+    def start_docker(self):
+        """Offer to start Docker Desktop, and wait up to two minutes for it.
+
+        Its VM disk is often the biggest single item, so don't just skip it.
+        """
+        if self.dry or not self.ask or not self.macos or not DOCKER_APP.is_dir():
+            return
+        if not self.ask('Docker is not running. Start it to prune?'):
+            return
+        subprocess.run(['open', '-a', 'Docker'])
+        for _ in range(24):
+            if docker_up():
+                break
+            time.sleep(5)
+
+    def docker(self):
+        if not docker_up():
+            self.start_docker()
+            if not docker_up():
+                self.warn('docker is not running; skipping')
+                return
+        # The prune prints only the IDs of the containers it removes.
+        self.list(*DOCKER, 'container', 'ls', '-a', '--no-trunc', '--filter', 'status=created',
+                  '--filter', 'status=exited', '--filter', 'status=dead')
+        self.run(*DOCKER, 'system', 'prune', '-af')
+
+    def everything(self, dirs):
+        self.note(f'start in {os.getcwd()}: {shlex.join(["reclaim", *dirs])}')
+        self.free_space()
+        self.targets(dirs)
+        self.caches()
+        self.lima_vms()
+        self.trash()
+        self.docker()
+        self.free_space()
+        self.note('end')
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('-n', dest='dry', action='store_true',
+                        help='print what would be removed instead')
+    parser.add_argument('dirs', metavar='dir', nargs='*',
+                        help='where to look for Cargo target directories')
+    args = parser.parse_args()
+
+    # File names may not be valid UTF-8.
+    sys.stdout.reconfigure(errors='backslashreplace')
+    home = Path.home()
+    path = Path(os.devnull)
+    if not args.dry:
+        state = os.environ.get('XDG_STATE_HOME') or home / '.local' / 'state'
+        path = Path(state) / 'reclaim.log'
+        path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open('a', encoding='utf-8', errors='backslashreplace') as log:
+        Reclaim(home, log, dry=args.dry, ask=ask if sys.stdin.isatty() else None,
+                macos=platform.system() == 'Darwin').everything(args.dirs)
+    if not args.dry:
+        print(f'reclaim: logged to {path}')
+
+
+if __name__ == '__main__':
+    main()
