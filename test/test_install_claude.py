@@ -98,9 +98,10 @@ class TestAddOutputStyle:
             install_claude.add_output_style({'theme': 'auto'})
             == {'theme': 'auto', 'outputStyle': 'Concise'})
 
-    def test_keeps_a_style_set_by_hand(self):
-        settings = {'outputStyle': 'Explanatory'}
-        assert install_claude.add_output_style(settings) == settings
+    def test_replaces_another_style(self):
+        assert (
+            install_claude.add_output_style({'outputStyle': 'Explanatory'})
+            == {'outputStyle': 'Concise'})
 
 
 class TestPruneProjects:

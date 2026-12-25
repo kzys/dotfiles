@@ -78,8 +78,8 @@ def add_hooks(settings, command):
 
 
 def add_output_style(settings):
-    """settings with OUTPUT_STYLE, unless they already set a style."""
-    return {'outputStyle': OUTPUT_STYLE, **settings}
+    """settings with OUTPUT_STYLE, whatever style they set."""
+    return {**settings, 'outputStyle': OUTPUT_STYLE}
 
 
 def gone(path):
