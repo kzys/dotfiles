@@ -129,9 +129,11 @@ export function agentCommand(
     const args = argv[0] === "--resume" ? ["resume", ...argv.slice(1)] : argv;
     return {
       program: "codex",
-      // Scratch projects may be untrusted, where Codex defaults to read-only
-      // permissions and rejects additional writable roots.
-      args: ["--sandbox", "workspace-write", ...extra,
+      // Hooks run in Codex's shared server, if it is used, and would name
+      // the terminal that started that instead of the session's. As for the
+      // sandbox, scratch projects may be untrusted, where Codex defaults to
+      // read-only permissions and rejects additional writable roots.
+      args: ["--no-daemon", "--sandbox", "workspace-write", ...extra,
              ...(note ? ["-c", `developer_instructions=${JSON.stringify(note)}`] : []), ...args],
       env: {},
     };

@@ -11,14 +11,18 @@ import { limit } from "../http.ts";
 
 const AGENTS = new Set(["claude", "codex", "opencode"]);
 
+/** A hook's event: terminal is the Herdr terminal its agent runs in, or
+ * "" if none. */
+export type Hook = { agent: string; event: string; terminal: string };
+
 // Returns what to add to the agent's context.
-export type HookHandler = (hook: { agent: string; event: string }, data: any) => Promise<string>;
+export type HookHandler = (hook: Hook, data: any) => Promise<string>;
 
 /** Returns a server for hooks: POST /hooks/:agent/:event takes the event's
  * JSON and replies with what handle returns, for the agent's context. Other
  * requests go to app's own routes. */
 export function hookServer(handle: HookHandler = async () => "", app = new Hono()): Server {
-  async function post(c: Context, hook: { agent: string; event: string }) {
+  async function post(c: Context, hook: Hook) {
     let data: unknown;
     try {
       const body = await c.req.text();
@@ -32,7 +36,7 @@ export function hookServer(handle: HookHandler = async () => "", app = new Hono(
   for (const agent of AGENTS) {
     // An error's text would reach the agent's context.
     app.post(`/hooks/${agent}/:event{[A-Za-z]+}`, limit(), (c) =>
-      post(c, { agent, event: c.req.param("event") }).catch(() => c.body(null, 500))
+      post(c, { agent, event: c.req.param("event"), terminal: c.req.header("x-terminal") ?? "" }).catch(() => c.body(null, 500))
     );
   }
   return createServer(getRequestListener(app.fetch));

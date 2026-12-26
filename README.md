@@ -57,7 +57,10 @@ newest first, labeled with their agent. Selecting a saved session resumes it
 with its own agent; selecting a running session focuses its pane. Tab and
 Shift+Tab switch the agent for the selected row. On a session, another agent
 starts a new session that reads the old one's transcript and takes over from
-it, leaving the old one as it is. Other `hp` arguments pass
+it, leaving the old one as it is. A Codex session shows as running only if
+`hp` or the picker started it and, for a new one, its hooks below are trusted
+and it got a message; plain `codex` shares a server that hides which terminal
+runs what. Other `hp` arguments pass
 through to the selected agent. Use `--` before arguments that should bypass
 `hp`'s parser.
 
