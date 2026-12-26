@@ -62,6 +62,7 @@ ask() {
     script=$(curl --silent --fail-with-body --max-time 10 \
         --unix-socket "$state/herdr-project/run/server.sock" \
         --data-urlencode "cwd=$(pwd -P)" --data-urlencode "pid=$$" \
+        --data-urlencode "terminal=$HC_TERMINAL_ID" \
         "$@" http://localhost/launch)
 }
 ask "$@"

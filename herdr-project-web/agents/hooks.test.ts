@@ -39,9 +39,10 @@ function send(socketPath: string, method: string, path: string, headers: object 
 test("handles a hook's event by the agent and event in its path", async (t) => {
   const { socketPath, got } = await start(t);
   assert.equal((await send(socketPath, "POST", "/hooks/claude/SessionStart", {}, '{"session_id":"s1"}'))[0], 204);
-  assert.equal((await send(socketPath, "POST", "/hooks/codex/Stop"))[0], 204);
+  assert.equal((await send(socketPath, "POST", "/hooks/codex/Stop", { "X-Terminal": "t1" }))[0], 204);
   assert.deepEqual(got, [
-    { agent: "claude", event: "SessionStart", data: { session_id: "s1" } }, { agent: "codex", event: "Stop", data: {} },
+    { agent: "claude", event: "SessionStart", terminal: "", data: { session_id: "s1" } },
+    { agent: "codex", event: "Stop", terminal: "t1", data: {} },
   ]);
   for (const path of ["/hooks/nobody/SessionStart", "/hooks/claude", "/hooks/claude/Session-Start"]) {
     assert.equal((await send(socketPath, "POST", path, {}, "{}"))[0], 404, path);
@@ -70,10 +71,10 @@ test("only this user can reach the socket, and a stale one is replaced", async (
 
 test("the shim posts stdin as the event and prints the server's reply", async (t) => {
   const { state, got } = await start(t, async () => "context\n");
-  const run = promisify(execFile)(shim, ["claude", "SessionStart"], { env: { ...process.env, XDG_STATE_HOME: state } });
+  const run = promisify(execFile)(shim, ["claude", "SessionStart"], { env: { ...process.env, XDG_STATE_HOME: state, HC_TERMINAL_ID: "t2" } });
   run.child.stdin!.end(JSON.stringify({ session_id: "s2" }));
   assert.equal((await run).stdout, "context\n");
-  assert.deepEqual(got, [{ agent: "claude", event: "SessionStart", data: { session_id: "s2" } }]);
+  assert.deepEqual(got, [{ agent: "claude", event: "SessionStart", terminal: "t2", data: { session_id: "s2" } }]);
 });
 
 test("the shim succeeds with the server down", async () => {

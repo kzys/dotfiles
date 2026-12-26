@@ -26,12 +26,16 @@ test("reads the panes of the app's spaces", () => {
     terminal({}),
     terminal({ address: "t2", agent: undefined, foreground: { pid: 10 } }),
     terminal({ address: "t5", labels: { "herdr.space": "sp1", role: "reviewer" } }),
+    terminal({ address: "t6", agent: "codex", labels: { "herdr.space": "sp1", session: "c1" } }),
+    terminal({ address: "t7", agent: "codex" }),
     terminal({ address: "t3", labels: {} }),
     terminal({ address: "t4", state: "exited" }),
   ], sessions), [
     { pane_id: "t1", workspace_id: "sp1", cwd: "/now", agent: "claude", agent_session: { value: "s1" } },
     { pane_id: "t2", workspace_id: "sp1", cwd: "/start", agent: null, agent_session: null },
     { pane_id: "t5", workspace_id: "sp1", cwd: "/now", agent: "claude", agent_session: { value: "s1" }, role: "reviewer" },
+    { pane_id: "t6", workspace_id: "sp1", cwd: "/now", agent: "codex", agent_session: { value: "c1" } },
+    { pane_id: "t7", workspace_id: "sp1", cwd: "/now", agent: "codex", agent_session: { value: "" } },
   ].map((p) => ({ tab_id: undefined, agent_status: undefined, terminal_title: undefined, ...p })));
 });
 

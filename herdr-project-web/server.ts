@@ -34,7 +34,7 @@ import { Asks, askees, summarizeAll } from "./ask/ask.ts";
 import { type AsksServer, routeAsks, routeReplies } from "./ask/routes.ts";
 import { Namer } from "./agents/naming.ts";
 import { pageState } from "./page-state.ts";
-import { appCommand, appFocus, appReady, appSend, appSpaces, appStatusPanes, claudeSessions } from "./herdr/app.ts";
+import { appCommand, appFocus, appReady, appSend, appSpaces, appStatusPanes, claudeSessions, labelSession } from "./herdr/app.ts";
 import { CoreFeed } from "./herdr/core.ts";
 import { background, transcriptPath } from "./picker/rows.ts";
 import { routeDiff } from "./diff/routes.ts";
@@ -359,7 +359,10 @@ function noteCheckout(dir: string | null, cwd: string) {
   projectsChanged();
 }
 
-const reports = new AgentReports({ home, projectRoot, dotfiles, stateDir, noteCheckout, projectsChanged });
+const reports = new AgentReports({
+  home, projectRoot, dotfiles, stateDir, noteCheckout, projectsChanged,
+  labelSession: (terminal, session) => void labelSession(terminal, session).catch(logError),
+});
 
 // What follows from the facts, each when what it depends on changes.
 

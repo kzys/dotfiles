@@ -79,7 +79,7 @@ test("starts Codex with its origin and its own way to resume", () => {
   const { program, args } = agentCommand("codex", ["--resume", "s"], "/p", null, options(dir));
   assert.equal(program, "codex");
   // It refuses to resume with --add-dir.
-  assert.deepEqual(args, ["--sandbox", "workspace-write", "resume", "s"]);
+  assert.deepEqual(args, ["--no-daemon", "--sandbox", "workspace-write", "resume", "s"]);
   const from = agentCommand("codex", [], "/p", "/work", options(dir));
   assert.match(from.args[from.args.indexOf("-c") + 1], /launched from `\/work`/);
   assert.equal(from.args[from.args.indexOf("--add-dir") + 1], "/work");

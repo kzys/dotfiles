@@ -16,6 +16,8 @@ export type AgentReportsDeps = {
   noteCheckout: (dir: string | null, cwd: string) => void;
   // Tells that the projects shown may have changed.
   projectsChanged: () => void;
+  // Labels a Herdr terminal with the session it runs, or none if "".
+  labelSession: (terminal: string, session: string) => void;
 };
 
 const clock = (seconds: number) => new Date(seconds * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
@@ -38,6 +40,10 @@ export class AgentReports {
     const pid = Number(form.get("pid"));
     const command = agentCommand(agent, argv, directory, origin, { dotfiles, stateDir, pid });
     if (origin) this.deps.noteCheckout(directory, origin);
+    // Its hooks name a session only from its first message on. Without
+    // one, drop what an earlier session in this terminal left.
+    const terminal = form.get("terminal");
+    if (agent === "codex" && terminal) this.deps.labelSession(terminal, argv[0] === "--resume" ? (argv[1] ?? "") : "");
     return launchScript(directory, command);
   }
 
@@ -58,10 +64,14 @@ export class AgentReports {
   }
 
   /** Acts on a hook event, returning what to add to the agent's context. */
-  onHook: HookHandler = async ({ agent, event }, data) => {
+  onHook: HookHandler = async ({ agent, event, terminal }, data) => {
     // An agent may have committed or gone into a checkout, which the
     // watches don't see.
     this.deps.projectsChanged();
+    // Claude keeps files that tell this; Codex doesn't.
+    if (agent === "codex" && terminal && (event === "SessionStart" || event === "UserPromptSubmit") && typeof data.session_id === "string") {
+      this.deps.labelSession(terminal, data.session_id);
+    }
     if (agent !== "claude" || event !== "SessionStart" || data.source !== "resume" || typeof data.cwd !== "string") return "";
     const dir = projectDir(data.cwd, this.deps.projectRoot);
     return dir ? resumedText(dir, instructions(this.deps.dotfiles)) : "";

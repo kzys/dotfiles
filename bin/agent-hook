@@ -1,8 +1,8 @@
 #!/bin/sh
 # agent-hook <agent> <event> posts an agent's hook event, read from stdin,
-# to herdr-project-web, and prints what it replies for the agent's context.
-# It never fails, so that a hook can't interrupt a session, as when the
-# server is down.
+# to herdr-project-web, with the Herdr terminal it runs in, and prints what
+# it replies for the agent's context. It never fails, so that a hook can't
+# interrupt a session, as when the server is down.
 
 state=${XDG_STATE_HOME:-$HOME/.local/state}
 # Sessions restored with Herdr can start before the server is back, and this
@@ -10,6 +10,6 @@ state=${XDG_STATE_HOME:-$HOME/.local/state}
 retry=0
 [ "$2" = SessionStart ] && retry=5
 curl --silent --max-time 5 --retry "$retry" --retry-delay 1 --retry-all-errors --retry-max-time 6 --unix-socket "$state/herdr-project/run/server.sock" \
-    --header "Content-Type: application/json" --data-binary @- \
+    --header "Content-Type: application/json" --header "X-Terminal: $HC_TERMINAL_ID" --data-binary @- \
     "http://localhost/hooks/$1/$2" 2>/dev/null
 exit 0

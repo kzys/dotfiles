@@ -86,10 +86,21 @@ export function terminalSession(
   return undefined;
 }
 
+/** Returns the ID of the session agent runs in terminal, as hc get
+ * describes it, or "" if unknown: a Claude one from sessions, as
+ * terminalSession does with parent, or a Codex one from the label
+ * labelSession gives. */
+function agentSession(
+  agent: string, terminal: any, sessions: Map<number, string>, parent: (pid: number) => number | null = procParent,
+): string {
+  if (agent === "codex") return terminal.labels?.session ?? "";
+  return agent === "claude" ? (terminalSession(terminal, sessions, parent) ?? "") : "";
+}
+
 /** Returns the panes among terminals, as hc get describes them, that show
- * in a space of the Herdr app, each an agent if agentOf names its app. sessions maps the process IDs of running
- * Claude sessions to their IDs, as for terminalSession with parent;
- * herdr-core doesn't know sessions, and knows roles only as labels. */
+ * in a space of the Herdr app, each an agent if agentOf names its app,
+ * with its session, as agentSession finds it with sessions and parent.
+ * herdr-core knows sessions and roles only as labels. */
 function spacePanes(
   terminals: any[], agentOf: (terminal: any) => string | undefined, sessions: Map<number, string>,
   parent: (pid: number) => number | null,
@@ -104,7 +115,7 @@ function spacePanes(
       cwd: t.foreground?.cwd || t.cwd,
       agent,
       agent_status: t.status?.state,
-      agent_session: agent === "claude" ? { value: terminalSession(t, sessions, parent) ?? "" } : null,
+      agent_session: agent ? { value: agentSession(agent, t, sessions, parent) } : null,
       terminal_title: t.title || undefined,
       ...(t.labels.role ? { role: t.labels.role } : {}),
     };
@@ -212,8 +223,12 @@ const run = (command: string, args: string[]) => promisify(execFile)(command, ar
  * sent to anything else could answer a prompt, or run in a shell. */
 export async function appReady(terminal: string): Promise<string | null> {
   const now = await json("hc", ["get", terminal, "--json"]);
-  return appAgentTakes(now) ? (terminalSession(now, claudeSessions()) ?? "") : null;
+  const app = now.status?.app ?? "";
+  return appAgentTakes(now) ? agentSession(AGENTS[app] ?? app, now, claudeSessions()) : null;
 }
+
+/** Labels terminal with the ID of the session it runs, or none if "". */
+export const labelSession = (terminal: string, session: string) => run("hc", ["label", "--", terminal, `session=${session}`]);
 
 /** Types text into terminal and presses Enter. */
 export async function appSend(terminal: string, text: string) {
