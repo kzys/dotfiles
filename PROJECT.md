@@ -1,8 +1,9 @@
 # Project directory
 
-These instructions come from `~/repos/kzys/dotfiles/PROJECT.md`. If
-`~/repos/kzys/dotfiles/work/PROJECT.md` exists, read it before anything
-else and follow it too.
+This is the whole of `~/repos/kzys/dotfiles/PROJECT.md`, already loaded
+for you, so don't open it. If `AGENTS.md` or `PROJECT.md` exists in
+`~/repos/kzys/dotfiles/work`, read it before anything else and follow it
+too.
 
 Each project has a scratch directory under `~/project`; this one's is the
 one directly under `~/project` that holds the directory the session

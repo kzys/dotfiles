@@ -77,8 +77,8 @@ export function newProject(projects: string, now: Date): string {
 }
 
 /** Returns the instructions in PROJECT.md of the dotfiles checkout. They
- * tell agents to read its work/PROJECT.md too, which is gitignored, so it
- * can hold private rules, and name the checkout ~/repos/kzys/dotfiles,
+ * tell agents to read what is in its work directory too, which is
+ * gitignored, so it can hold private rules, and name the checkout ~/repos/kzys/dotfiles,
  * which they assume dotfiles is. */
 export function instructions(dotfiles: string): string {
   return readFileSync(join(dotfiles, "PROJECT.md"), "utf8");
@@ -98,15 +98,17 @@ function alive(pid: number): boolean {
 
 /** Returns the command that starts agent in directory, passing it argv.
  * origin is the directory it was started from, outside its project, which
- * it may also work in, or null. Claude reads PROJECT.md itself, which
- * keeps it out of ps. OpenCode reads instructions only from
- * files, so for it they are written to one named after pid, the process
- * that becomes the agent, under stateDir, removing those of agents that
- * have exited. Codex isn't given the dotfiles checkout as an extra
- * directory: it can read it anyway, asks before writing there, and
- * refuses to resume a session with --add-dir. OpenCode isn't given
- * origin or the dotfiles checkout as extra directories; it asks before
- * working outside its project. */
+ * it may also work in, or null, which the agent is told. Claude is given
+ * PROJECT.md of the dotfiles checkout as a file; Codex and OpenCode find
+ * it as ~/project/AGENTS.md, where install.sh links it, though Codex
+ * doesn't in a repository inside ~/project, such as a worktree. OpenCode
+ * reads more instructions only from files, so for it origin is written to
+ * one named after pid, the process that becomes the agent, under stateDir,
+ * removing those of agents that have exited. Codex isn't given the
+ * dotfiles checkout as an extra directory: it can read it anyway, asks
+ * before writing there, and refuses to resume a session with --add-dir.
+ * OpenCode isn't given origin or the dotfiles checkout as extra
+ * directories; it asks before working outside its project. */
 export function agentCommand(
   agent: Agent, argv: string[], directory: string, origin: string | null,
   { dotfiles, stateDir, pid }: { dotfiles: string; stateDir: string; pid: number },
@@ -115,7 +117,6 @@ export function agentCommand(
     ? `This session was launched from \`${origin}\`, outside ~/project, so \`${directory}\` was made as its project's directory. `
       + `Work on what is in \`${origin}\` as Checkouts says, and keep the project's \`README.md\` in \`${directory}\`.`
     : null;
-  const text = instructions(dotfiles) + (note ? `\n\n${note}` : "");
   const extra: string[] = [];
   const env: Record<string, string> = { CLAUDE_CODE_SHELL: "/bin/bash" };
   if (origin) {
@@ -126,32 +127,31 @@ export function agentCommand(
   if (agent === "codex") {
     // --resume is the picker's common spelling; Codex uses a subcommand.
     const args = argv[0] === "--resume" ? ["resume", ...argv.slice(1)] : argv;
-    // Codex doesn't expand imports, so give it a path it can open.
-    const rules = readFileSync(join(dotfiles, "config/opencode/AGENTS.md"), "utf8").replaceAll("@../../", () => `@${dotfiles}/`);
     return {
       program: "codex",
       // Scratch projects may be untrusted, where Codex defaults to read-only
       // permissions and rejects additional writable roots.
       args: ["--sandbox", "workspace-write", ...extra,
-             "-c", `developer_instructions=${JSON.stringify(`${rules}\n\n${text}`)}`, ...args],
+             ...(note ? ["-c", `developer_instructions=${JSON.stringify(note)}`] : []), ...args],
       env: {},
     };
   }
   if (agent === "opencode") {
     // --resume is the picker's common spelling.
     const args = argv[0] === "--resume" ? ["--session", ...argv.slice(1)] : argv;
-    // It reads the dotfiles' rules from ~/.config/opencode/AGENTS.md already.
     const folder = join(stateDir, "opencode");
     mkdirSync(folder, { recursive: true });
     for (const name of readdirSync(folder)) {
       const old = /^(\d+)\.md$/.exec(name);
       if (old && !alive(Number(old[1]))) rmSync(join(folder, name), { force: true });
     }
-    const path = join(folder, `${pid}.md`);
-    writeFileSync(path, `${text}\n`);
-    // It would ask before reading work/PROJECT.md, outside its project.
-    const work = join(dotfiles, "work/PROJECT.md");
-    const files = existsSync(work) ? [path, work] : [path];
+    const files: string[] = [];
+    if (note) {
+      files.push(join(folder, `${pid}.md`));
+      writeFileSync(files[0], `${note}\n`);
+    }
+    // It would ask before reading these, outside its project.
+    files.push(...["work/AGENTS.md", "work/PROJECT.md"].map((name) => join(dotfiles, name)).filter((path) => existsSync(path)));
     return { program: "opencode", args, env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ instructions: files }) } };
   }
   return {
