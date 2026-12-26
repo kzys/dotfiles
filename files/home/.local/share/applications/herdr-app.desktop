@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Herdr
+Comment=Terminals and coding agents that keep running
+# Replaces the entry the app made, to start it through an interactive shell,
+# so that it gets the PATH of a terminal. If an update of the app brings its
+# own back, run user.yml again.
+Exec=/bin/zsh -ic "exec herdr-app"
+Icon=herdr-app
+Terminal=false
+Categories=Development;
+StartupWMClass=herdr-app
