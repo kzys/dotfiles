@@ -87,6 +87,15 @@ class TestAddHooks:
         assert updated['hooks']['SessionStart'] == [
             {'matcher': 'startup', 'hooks': [mine]}, {'hooks': [hook('SessionStart')]}]
 
+    def test_drops_its_hooks_for_events_it_no_longer_takes(self):
+        mine = {'type': 'command', 'command': '/x/mine'}
+        settings = {'hooks': {
+            'PermissionRequest': [{'hooks': [hook('PermissionRequest')]}],
+            'Notification': [{'hooks': [hook('Notification'), mine]}]}}
+        updated = install_claude.add_hooks(settings, '/x/agent-hook')
+        assert 'PermissionRequest' not in updated['hooks']
+        assert updated['hooks']['Notification'] == [{'hooks': [mine]}]
+
     def test_leaves_installed_hooks_as_they_are(self):
         settings = install_claude.add_hooks({}, '/x/agent-hook')
         assert install_claude.add_hooks(settings, '/x/agent-hook') is settings

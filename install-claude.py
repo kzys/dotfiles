@@ -60,8 +60,19 @@ def replaced(hook):
 
 def add_hooks(settings, command):
     """settings with command hooked to HOOK_EVENTS, passing it the agent
-    and event as arguments, in place of the hooks it replaces."""
-    hooks = dict(settings.get('hooks', {}))
+    and event as arguments, in place of the hooks it replaces, and no
+    longer to the other events it was once hooked to."""
+    hooks = {}
+    for event, groups in settings.get('hooks', {}).items():
+        run = f'{command} claude {event}'
+        if event in HOOK_EVENTS or not any(runs(g, run) for g in groups):
+            hooks[event] = groups
+            continue
+        kept = [{**g, 'hooks': [h for h in g.get('hooks', []) if not runs({'hooks': [h]}, run)]}
+                for g in groups]
+        kept = [g for g in kept if g['hooks']]
+        if kept:
+            hooks[event] = kept
     for event in HOOK_EVENTS:
         run = f'{command} claude {event}'
         groups = []
