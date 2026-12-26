@@ -73,6 +73,11 @@ other branches.
 For a branch stacked on another, name the parent when creating it, as in
 `git worktree add -b <branch> <path> <parent>`, so that its diff starts there.
 
+Before working in a checkout or worktree, read the `AGENTS.md` and
+`CLAUDE.md`, if any, at its root and in each directory from there down to
+the files you change. They may not be loaded on their own when a session
+starts outside the repository.
+
 After opening a pull request or pushing to one, and whenever you see
 its checks finish, tell herdr-project-web so that its board shows it
 within seconds rather than at its next check. If it isn't running, this fails silently, and
