@@ -102,8 +102,11 @@ function alive(pid: number): boolean {
  * keeps it out of ps. OpenCode reads instructions only from
  * files, so for it they are written to one named after pid, the process
  * that becomes the agent, under stateDir, removing those of agents that
- * have exited. OpenCode isn't given origin or the dotfiles checkout as
- * extra directories; it asks before working outside its project. */
+ * have exited. Codex isn't given the dotfiles checkout as an extra
+ * directory: it can read it anyway, asks before writing there, and
+ * refuses to resume a session with --add-dir. OpenCode isn't given
+ * origin or the dotfiles checkout as extra directories; it asks before
+ * working outside its project. */
 export function agentCommand(
   agent: Agent, argv: string[], directory: string, origin: string | null,
   { dotfiles, stateDir, pid }: { dotfiles: string; stateDir: string; pid: number },
@@ -129,7 +132,7 @@ export function agentCommand(
       program: "codex",
       // Scratch projects may be untrusted, where Codex defaults to read-only
       // permissions and rejects additional writable roots.
-      args: ["--sandbox", "workspace-write", "--add-dir", dotfiles, ...extra,
+      args: ["--sandbox", "workspace-write", ...extra,
              "-c", `developer_instructions=${JSON.stringify(`${rules}\n\n${text}`)}`, ...args],
       env: {},
     };

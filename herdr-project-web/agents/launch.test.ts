@@ -81,10 +81,13 @@ test("starts Codex with the rules and its own way to resume", () => {
   const { program, args } = agentCommand("codex", ["--resume", "s"], "/p", null, options(dir));
   assert.equal(program, "codex");
   assert.deepEqual(args.slice(-2), ["resume", "s"]);
+  // Codex refuses to resume with it.
+  assert.ok(!args.includes("--add-dir"));
   const instructed = args[args.indexOf("-c") + 1];
   assert.ok(instructed.includes(`@${dir}/rules`));
   const from = agentCommand("codex", [], "/p", "/work", options(dir));
   assert.match(from.args[from.args.indexOf("-c") + 1], /launched from `\/work`/);
+  assert.equal(from.args[from.args.indexOf("--add-dir") + 1], "/work");
 });
 
 test("gives OpenCode its instructions in a file, removing dead agents' files", () => {
