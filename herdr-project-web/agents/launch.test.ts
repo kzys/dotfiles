@@ -14,8 +14,6 @@ const now = new Date(2026, 10, 4, 9, 5);
 function dotfiles() {
   const dir = temp();
   writeFileSync(join(dir, "PROJECT.md"), "the rules\n");
-  mkdirSync(join(dir, "config/opencode"), { recursive: true });
-  writeFileSync(join(dir, "config/opencode/AGENTS.md"), "@../../rules\n");
   return dir;
 }
 
@@ -76,18 +74,18 @@ test("starts Claude with PROJECT.md and its origin", () => {
   assert.equal(from.env.CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD, "1");
 });
 
-test("starts Codex with the rules and its own way to resume", () => {
+test("starts Codex with its origin and its own way to resume", () => {
   const dir = dotfiles();
   const { program, args } = agentCommand("codex", ["--resume", "s"], "/p", null, options(dir));
   assert.equal(program, "codex");
-  assert.deepEqual(args.slice(-2), ["resume", "s"]);
-  const instructed = args[args.indexOf("-c") + 1];
-  assert.ok(instructed.includes(`@${dir}/rules`));
+  // It refuses to resume with --add-dir.
+  assert.deepEqual(args, ["--sandbox", "workspace-write", "resume", "s"]);
   const from = agentCommand("codex", [], "/p", "/work", options(dir));
   assert.match(from.args[from.args.indexOf("-c") + 1], /launched from `\/work`/);
+  assert.equal(from.args[from.args.indexOf("--add-dir") + 1], "/work");
 });
 
-test("gives OpenCode its instructions in a file, removing dead agents' files", () => {
+test("gives OpenCode its origin and the private rules in files, removing dead agents' files", () => {
   const dir = dotfiles();
   const state = temp();
   mkdirSync(join(state, "opencode"));
@@ -95,15 +93,15 @@ test("gives OpenCode its instructions in a file, removing dead agents' files", (
   const { program, args, env } = agentCommand("opencode", ["--resume", "s"], "/p", null, options(dir, state));
   assert.equal(program, "opencode");
   assert.deepEqual(args, ["--session", "s"]);
-  const [path] = JSON.parse(env.OPENCODE_CONFIG_CONTENT).instructions;
-  assert.match(readFileSync(path, "utf8"), /^the rules/);
-  assert.deepEqual(readdirSync(join(state, "opencode")), [`${process.pid}.md`]);
-  // With the private rules and an origin.
+  assert.deepEqual(JSON.parse(env.OPENCODE_CONFIG_CONTENT).instructions, []);
+  assert.deepEqual(readdirSync(join(state, "opencode")), []);
   mkdirSync(join(dir, "work"));
+  writeFileSync(join(dir, "work/AGENTS.md"), "private\n");
   writeFileSync(join(dir, "work/PROJECT.md"), "private\n");
   const from = agentCommand("opencode", [], "/p", "/work", options(dir, state));
   const files = JSON.parse(from.env.OPENCODE_CONFIG_CONTENT).instructions;
-  assert.deepEqual(files.slice(1), [join(dir, "work/PROJECT.md")]);
+  assert.deepEqual(files.slice(1), [join(dir, "work/AGENTS.md"), join(dir, "work/PROJECT.md")]);
+  assert.equal(files[0], join(state, "opencode", `${process.pid}.md`));
   assert.match(readFileSync(files[0], "utf8"), /launched from `\/work`/);
 });
 

@@ -48,8 +48,17 @@ main() {
         systemctl --user set-environment "DOTFILES=$PWD"
     fi
 
-    # Claude reads the same house rules under its own name.
+    # Claude and Codex read the same house rules in their own directories.
     link "$PWD/config/opencode/AGENTS.md" "$HOME/.claude/CLAUDE.md"
+    link "$PWD/config/opencode/AGENTS.md" "$HOME/.codex/AGENTS.md"
+
+    # Codex and OpenCode read this in projects. Codex looks for it only up to
+    # the root of the Git repository it starts in, so it misses this in a
+    # worktree or a project with a repository of its own.
+    link "$PWD/PROJECT.md" "$HOME/project/AGENTS.md"
+    if [[ ! -e "$HOME/project/.git" ]]; then
+        git init --quiet "$HOME/project"
+    fi
     "$PWD/install-claude.py"
     if command -v codex >/dev/null; then
         "$PWD/install_codex.py"

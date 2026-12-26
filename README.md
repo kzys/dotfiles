@@ -54,8 +54,10 @@ cdc --agent codex
 
 The Herdr app's project picker lists Claude and Codex sessions together,
 newest first, labeled with their agent. Selecting a saved session resumes it
-with its own agent; selecting a running session focuses its pane. Left and
-right switch the agent a new session starts with. Other `hp` arguments pass
+with its own agent; selecting a running session focuses its pane. Tab and
+Shift+Tab switch the agent for the selected row. On a session, another agent
+starts a new session that reads the old one's transcript and takes over from
+it, leaving the old one as it is. Other `hp` arguments pass
 through to the selected agent. Use `--` before arguments that should bypass
 `hp`'s parser.
 

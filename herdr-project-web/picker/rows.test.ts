@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  type PaneRecord, type PlanDeps, choices, notes, paneRecords, plan, rowNotes,
+  type PaneRecord, type PlanDeps, choices, notes, paneRecords, plan, rowNotes, transcriptPath,
 } from "./rows.ts";
 import { transcriptDir } from "../agents/sessions.ts";
 
@@ -83,19 +83,44 @@ test("shows a session's role's notes, or all of them", () => {
 });
 
 const deps = (over: Partial<PlanDeps> = {}): PlanDeps => ({
-  background: async () => null, stop: async () => true, now: () => new Date(2026, 10, 4), ...over,
+  background: async () => null, stop: async () => true, transcript: () => null, now: () => new Date(2026, 10, 4), ...over,
 });
 
 test("focuses a running session", async () => {
   const panes = [pane({ session: "s1", pane: "w2:p3" })];
-  assert.deepEqual(await plan(["session", "/p", "claude:s1", ""], "codex", panes, "/projects", "/b/hp", deps()), { focus: "w2:p3" });
+  assert.deepEqual(await plan(["session", "/p", "claude:s1", ""], "claude", panes, "/projects", "/b/hp", deps()), { focus: "w2:p3" });
 });
 
-test("resumes a saved session with its own agent, in its project's workspace", async () => {
+test("resumes a saved session with its own agent in its project's workspace", async () => {
   const panes = [pane({ cwd: "/p/sub", workspace: "w9" })];
-  assert.deepEqual(await plan(["session", "/p", "codex:s1", ""], "claude", panes, "/projects", "/b/hp", deps()), {
+  assert.deepEqual(await plan(["session", "/p", "codex:s1", ""], "codex", panes, "/projects", "/b/hp", deps()), {
     workspace: "w9", directory: "/p", command: "'/b/hp' --agent 'codex' --resume 's1'",
   });
+});
+
+test("takes over a session with another agent, even a running one", async () => {
+  const panes = [pane({ session: "s1", cwd: "/p", workspace: "w9" })];
+  const found = deps({
+    transcript: (agent, dir, sid) => `/${agent}${dir}/${sid}.jsonl`,
+    stop: async () => assert.fail("stopped the session"),
+  });
+  const row = ["session", "/p", "claude:s1", ""] as [string, string, string, string];
+  const codex = await plan(row, "codex", panes, "/projects", "/b/hp", found) as { workspace: string; directory: string; command: string };
+  assert.deepEqual([codex.workspace, codex.directory], ["w9", "/p"]);
+  assert.match(codex.command, /^'\/b\/hp' --agent 'codex' 'Take over .* claude session .*`\/claude\/p\/s1\.jsonl`/);
+  const opencode = await plan(row, "opencode", panes, "/projects", "/b/hp", found) as { command: string };
+  assert.match(opencode.command, /--agent 'opencode' --prompt 'Take over/);
+  await assert.rejects(plan(row, "codex", panes, "/projects", "/b/hp", deps()), /no transcript/);
+});
+
+test("finds a session's transcript", () => {
+  const home = temp();
+  transcript(home, "/p", "s1", "");
+  const codex = [{ id: "c1", cwd: "/p", updated_at: 1, rollout_path: "/r.jsonl" }];
+  assert.equal(transcriptPath("claude", "/p", "s1", codex, home), join(transcriptDir("/p", home), "s1.jsonl"));
+  assert.equal(transcriptPath("claude", "/p", "gone", codex, home), null);
+  assert.equal(transcriptPath("codex", "/p", "c1", codex, home), "/r.jsonl");
+  assert.equal(transcriptPath("codex", "/p", "gone", codex, home), null);
 });
 
 test("starts the selected agent in a project, or a new one", async () => {
