@@ -47,10 +47,16 @@ const HINT = {
   project: "Enter starts a new {} session in this project",
   running: "Enter switches to this running session",
   session: "Enter resumes this session",
+  takeOver: "Enter starts a new {} session that takes over from this one",
 };
 
+/** Returns the agent a row's session belongs to, or "" for other rows. */
+export const ownAgent = ([, , session]) => session.split(":")[0];
+
 /** Returns what Enter does on row. */
-export function hint([kind, , , text], agent) {
+export function hint(row, agent) {
+  const [kind, , , text] = row;
+  if (kind === "session" && agent !== ownAgent(row)) return HINT.takeOver.replace("{}", agent);
   if (kind === "session" && text.includes("●")) return HINT.running;
   return (HINT[kind] ?? "").replace("{}", agent);
 }

@@ -1,13 +1,14 @@
 // Picks a project or a session, from herdr-project-web on 127.0.0.1, and
 // opens it. Type to filter; ↑/↓,
 // Page Up/Down, ctrl+p/n move; Tab, shift+Tab, ctrl+f/b switch the agent
-// a new session starts; Enter opens; Esc closes. The selected row's notes
+// that opens the row, where one other than a session's own takes over from
+// it in a new session; Enter opens; Esc closes. The selected row's notes
 // show on the right.
 
 import { View, div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle, Table, TableRow, TableCell } from "gpui-base";
 import { exec, home, theme, settings, props, closeOverlay, notify } from "herdr";
-import { hint, spans, visible, words } from "./rows.js";
+import { hint, ownAgent, spans, visible, words } from "./rows.js";
 
 // herdr-project-web's page, which listens only on this machine.
 const SERVER = "http://127.0.0.1:9000";
@@ -63,7 +64,10 @@ export default class ProjectPicker extends View {
     this.error = null;
     this.shown = [];
     this.cursor = 0;
+    // The agent for new sessions, and the one for the selected session, if
+    // not its own.
     this.agent = AGENTS[0];
+    this.other = null;
     // Notes by row, read once: the picker is short-lived.
     this.notes = new Map();
     this.input = InputState.new({ placeholder: "Projects and sessions…" });
@@ -98,6 +102,9 @@ export default class ProjectPicker extends View {
    * if they haven't been. */
   moveTo(index, cx) {
     this.cursor = Math.max(0, Math.min(index, this.shown.length - 1));
+    // A session opens with its own agent unless switched while selected.
+    if (this.shown[this.cursor] !== this.selected) this.other = null;
+    this.selected = this.shown[this.cursor];
     this.scroll.scroll_to_item(this.cursor);
     const i = this.shown[this.cursor];
     if (i !== undefined && !this.notes.has(i)) {
@@ -123,7 +130,7 @@ export default class ProjectPicker extends View {
     if (i === undefined || this.opening) return;
     this.opening = true;
     const row = this.rows[i];
-    const agent = this.agent;
+    const agent = this.agentOf(row);
     // Closing the dialog cancels its tasks, so it closes once opening is done.
     cx.spawn(async () => {
       try {
@@ -136,10 +143,24 @@ export default class ProjectPicker extends View {
     });
   }
 
+  /** Returns the agent that opens row, the selected one. */
+  agentOf(row) {
+    return row[0] === "session" ? this.other ?? ownAgent(row) : this.agent;
+  }
+
+  /** Makes agent the one that opens the selected row. */
+  setAgent(agent, cx) {
+    const row = this.rows?.[this.shown[this.cursor]];
+    if (row?.[0] === "session") this.other = agent;
+    else this.agent = agent;
+    cx.notify();
+  }
+
   /** Switches the agent by steps along AGENTS, wrapping. */
   switchAgent(by, cx) {
-    this.agent = AGENTS[(AGENTS.indexOf(this.agent) + by + AGENTS.length) % AGENTS.length];
-    cx.notify();
+    const row = this.rows?.[this.shown[this.cursor]];
+    const now = row ? this.agentOf(row) : this.agent;
+    this.setAgent(AGENTS[(AGENTS.indexOf(now) + by + AGENTS.length) % AGENTS.length], cx);
   }
 
   /** Returns text as runs, with the parts matching ws and running marks
@@ -202,21 +223,17 @@ export default class ProjectPicker extends View {
         this.moveTo(n, cx);
         if (e.click_count >= 2) this.pick(cx);
       })
-      .children(this.cells(this.rows[i], n, ws, t))
-      .when(kind === "new" && on, (el) => el.child(this.agents(t)));
+      .children(this.cells(this.rows[i], n, ws, t));
   }
 
-  /** Returns the agents a new session can start with, the selected one
+  /** Returns the agents that can open the selected row, with selected
    * marked; clicking one selects it. */
-  agents(t) {
+  agents(selected, t) {
     return h_flex().flex_none().gap(4).text_size(11.5).font_normal().children(AGENTS.map((a) =>
       div().id(`agent-${a}`).px(6).py(1).rounded(4).cursor_pointer()
-        .when(a === this.agent, (el) => el.bg(t.accent).text_color(t.background))
-        .when(a !== this.agent, (el) => el.text_color(t.dim).hover((s) => s.text_color(t.foreground)))
-        .on_click((_e, cx) => {
-          this.agent = a;
-          cx.notify();
-        })
+        .when(a === selected, (el) => el.bg(t.accent).text_color(t.background))
+        .when(a !== selected, (el) => el.text_color(t.dim).hover((s) => s.text_color(t.foreground)))
+        .on_click((_e, cx) => this.setAgent(a, cx))
         .child(a)));
   }
 
@@ -228,7 +245,7 @@ export default class ProjectPicker extends View {
     const selected = i === undefined ? null : rows[i];
     const page = Math.max(1, Math.floor((this.listHeight ?? 280) / 28) - 1);
     const status = this.error ?? (this.rows === null ? "Reading projects…"
-      : `${this.shown.length}/${rows.length}${selected ? `  ·  ${hint(selected, this.agent)}` : ""}`);
+      : `${this.shown.length}/${rows.length}${selected ? `  ·  ${hint(selected, this.agentOf(selected))}` : ""}`);
     return v_flex()
       .id("project-picker")
       .key_context("ProjectPicker")
@@ -303,6 +320,10 @@ export default class ProjectPicker extends View {
               .children((i === undefined ? "" : this.notes.get(i) ?? "").split("\n").map((line) => div().min_h(16).child(line))),
           ),
       )
-      .child(div().flex_none().truncate().text_size(12).text_color(this.error ? t.blocked : t.dim).child(status));
+      .child(
+        h_flex().flex_none().gap(12).items_center()
+          .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(this.error ? t.blocked : t.dim).child(status))
+          .when(selected !== null, (el) => el.child(this.agents(this.agentOf(selected), t))),
+      );
   }
 }

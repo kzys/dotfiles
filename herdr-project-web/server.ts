@@ -36,7 +36,7 @@ import { Namer } from "./agents/naming.ts";
 import { pageState } from "./page-state.ts";
 import { appCommand, appFocus, appReady, appSend, appSpaces, appStatusPanes, claudeSessions } from "./herdr/app.ts";
 import { CoreFeed } from "./herdr/core.ts";
-import { background } from "./picker/rows.ts";
+import { background, transcriptPath } from "./picker/rows.ts";
 import { routeDiff } from "./diff/routes.ts";
 import { routeFiles } from "./project/routes.ts";
 import { routeLearnings } from "./learnings/routes.ts";
@@ -283,6 +283,7 @@ const picker: PickerServer = {
   planDeps: {
     background,
     stop: (id: string) => promisify(execFile)("claude", ["stop", id]).then(() => true, () => false),
+    transcript: (agent, directory, sid) => transcriptPath(agent, directory, sid, codexSessions()),
     now: () => new Date(),
   },
 };
