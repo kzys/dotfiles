@@ -10,6 +10,8 @@
         name: plasma-powerdevil.service
         state: restarted
         scope: user
+    - name: reload kwin
+      command: qdbus6 org.kde.KWin /KWin org.kde.KWin.reconfigure
   tasks:
     # The services find this checkout through $DOTFILES, which install.sh
     # sets in the user manager.
@@ -65,3 +67,19 @@
             key: BatteryCriticalAction
             value: "2"
       notify: restart powerdevil
+    # The Herdr app's layout leaves the window's frame to KWin, for its shadow,
+    # and draws its own title bar, so hide KWin's.
+    - community.general.kdeconfig:
+        path: ~/.config/breezerc
+        values:
+          - group: Windeco Exception 0
+            key: ExceptionPattern
+            value: herdr-app
+          # Match the window class
+          - group: Windeco Exception 0
+            key: ExceptionType
+            value: "0"
+          - group: Windeco Exception 0
+            key: HideTitleBar
+            value: "true"
+      notify: reload kwin
