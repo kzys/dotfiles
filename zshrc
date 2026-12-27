@@ -72,6 +72,9 @@ fi
 if [[ $(uname) == Linux ]]; then
     alias ls='ls -F'
     alias cal='ncal -C'
+    # Without the flag, VS Code gets no Fcitx5 input on Wayland. Without
+    # "=true", it takes the path in "code ." as the flag's value.
+    alias code='code --enable-wayland-ime=true'
 else
     alias ls='ls -wF'
 fi
