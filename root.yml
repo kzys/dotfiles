@@ -121,3 +121,31 @@
             state: latest
             allow_downgrade: true
       tags: firefox
+    # VS Code from Microsoft's APT repository. The package doesn't touch
+    # vscode.sources if it exists, and Ubuntu upgrades disable it.
+    - block:
+        - file:
+            path: /etc/apt/keyrings
+            state: directory
+            mode: '0755'
+        # Pinned to the key with fingerprint
+        # BC528686B50D79E339D3721CEB3E94ADBE1229CF.
+        - get_url:
+            url: https://packages.microsoft.com/keys/microsoft.asc
+            dest: /etc/apt/keyrings/packages.microsoft.com.asc
+            checksum: sha256:2fa9c05d591a1582a9aba276272478c262e95ad00acf60eaee1644d93941e3c6
+        - copy:
+            content: |
+              Types: deb
+              URIs: https://packages.microsoft.com/repos/code
+              Suites: stable
+              Components: main
+              Architectures: amd64
+              Signed-By: /etc/apt/keyrings/packages.microsoft.com.asc
+            dest: /etc/apt/sources.list.d/vscode.sources
+        - apt:
+            update_cache: true
+        - apt:
+            name: code
+            state: latest
+      tags: vscode
