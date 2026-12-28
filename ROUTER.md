@@ -26,7 +26,8 @@ An agent's directory is `.foreground.cwd` in `hc get <address>`, not the
 Read the current state for every question: `hc ls --json` for live agents,
 `gh` for pull requests, and the worktrees. Claude's memory, shared by all
 projects, says what was open when it was written, so check it against
-those. Call a project by its `name` and directory.
+those. It is in `$memory`, with `MEMORY.md` as its index: read that first
+if it isn't in your context. Call a project by its `name` and directory.
 
 - Which project worked on something: search all projects, closed ones
   too: memory, their `README.md` and any notes (for a pull request, both
@@ -52,8 +53,9 @@ monorepos. A request fits a project on its topic even if it's a new task.
 
 1. Find the open project the request fits, from its `README.md`, then its
    worktrees and any notes' `## Findings`. Read a Slack link with the
-   Slack connector if you need it to decide. If you can't tell whether a
-   project fits, name the likely one and ask the user.
+   Slack connector if you need it to decide; without one, ask the user
+   what it says. If you can't tell whether a project fits, name the likely
+   one and ask the user.
 2. Find its live agents and its space. With no live agent, look in
    `herdr-app ls` for a space called by the project's `name` or
    directory name.
@@ -72,9 +74,10 @@ monorepos. A request fits a project on its topic even if it's a new task.
    `LEDGER.md` here: the time, the request in a few words, and the
    project directory and terminal.
 5. Once the agent's turn has started (`working` in `hc ls --json`, or a
-   higher `turn` than before), run `hc wait <address> --timeout 86400
-   --json` in the background, one per agent. If it returns with `status`
-   still `working`, wait again.
+   higher `turn` than before), wait for it in the background, once per
+   agent: with the `wait_for_agent` tool if you have it, or else by running
+   `hc wait <address> --timeout 86400 --json` as a background command. If
+   the wait ends with `status` still `working`, wait again.
 6. When the agent stops, or doesn't start within a minute, read its last
    message with `hc read <address> --lines 100`. If it was busy when you
    messaged it and this answers earlier work, go back to step 5.

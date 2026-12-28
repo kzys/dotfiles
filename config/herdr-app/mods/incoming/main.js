@@ -7,8 +7,8 @@ import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
 import { run, props, closeOverlay, theme, terminals, hc, home, notify } from "herdr";
 
 /** Returns the address of the router among terms, the live terminal
- * labeled role=router that still runs herdr-router or Claude, or null.
- * herdr-router runs Claude as its child, so it is what the terminal runs
+ * labeled role=router that still runs the router, or null.
+ * herdr-router runs its agent as its child, so it is what the terminal runs
  * in front. */
 export function router(terms) {
   const runs = (a) => a === "claude" || a === "herdr-router" || a.endsWith("/herdr-router");

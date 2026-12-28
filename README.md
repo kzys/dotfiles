@@ -77,7 +77,8 @@ to load them.
 `config/herdr-app` holds the Herdr app's `mine` layout, a copy of `main`,
 with mods opened by keys: Ctrl+Shift+S sends what you type to the router,
 `herdr-router`, which gives it to an open project or starts a new one (see
-`ROUTER.md`); Ctrl+Shift+R picks a project and Ctrl+Shift+I shows what waits
+`ROUTER.md`) and runs pi, or Claude if started by hand with `--claude`;
+Ctrl+Shift+R picks a project and Ctrl+Shift+I shows what waits
 on you, both in the `project-picker` mod, which reads rows from the server on
 127.0.0.1:9000. The `toolbar` mod handles Ctrl+Shift+I and, when it loads,
 starts the router, shown as Chief of Staff, if none runs. Its button restarts
