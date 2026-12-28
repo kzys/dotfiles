@@ -1,5 +1,7 @@
 import { Box, Container, Text, TruncatedText } from "@earendil-works/pi-tui";
 
+const RESET = "\x1b[0m";
+
 /** Returns what a call with args is about, on one line: its command, search
  * pattern, path or address, or else all of args. */
 function summary(args) {
@@ -13,6 +15,16 @@ function mark(theme, context) {
   return context.isError ? theme.fg("error", "✗") : theme.fg("success", "✓");
 }
 
+/** Returns component on the background pi gives a call in this state. */
+function onBackground(component, theme, context) {
+  const color = context.isPartial ? "toolPendingBg" : context.isError ? "toolErrorBg" : "toolSuccessBg";
+  // Cutting a line short resets its style, and so the background.
+  const paint = (text) => text.split(RESET).map((part) => theme.bg(color, part)).join(RESET);
+  const box = new Box(context.outputPad, 0, paint);
+  box.addChild(component);
+  return box;
+}
+
 /** Draws each tool call on one line until tools are expanded, which shows
  * them as pi does otherwise, but mostly without the padding above and
  * below. The tool's own renderers run even when what they return isn't
@@ -21,15 +33,8 @@ export default function (pi) {
   pi.registerToolRenderer((name, next) => {
     const base = next() ?? {};
 
-    /** Returns component on the background pi gives a call in this state,
-     * unless the tool draws its own. */
-    const framed = (component, theme, context) => {
-      if (base.renderShell === "self") return component;
-      const color = context.isPartial ? "toolPendingBg" : context.isError ? "toolErrorBg" : "toolSuccessBg";
-      const box = new Box(context.outputPad, 0, (text) => theme.bg(color, text));
-      box.addChild(component);
-      return box;
-    };
+    // Some tools, such as edit, draw their own background.
+    const framed = base.renderShell === "self" ? (component) => component : onBackground;
     // A tool's renderer may reuse what it returned last, which here is
     // wrapped in something else.
     const own = (context) => ({ ...context, lastComponent: undefined });
@@ -42,7 +47,8 @@ export default function (pi) {
         const call = base.renderCall?.(args, theme, own(context)) ??
           new Text(`${title}\n${theme.fg("muted", JSON.stringify(args, null, 2))}`, 0, 0);
         if (context.expanded) return framed(call, theme, context);
-        return new TruncatedText(`${mark(theme, context)} ${title} ${theme.fg("muted", summary(args))}`, context.outputPad, 0);
+        const line = new TruncatedText(`${mark(theme, context)} ${title} ${theme.fg("muted", summary(args))}`);
+        return onBackground(line, theme, context);
       },
       renderResult(result, options, theme, context) {
         const output = () => result.content.filter((c) => c.type === "text").map((c) => c.text).join("\n")
