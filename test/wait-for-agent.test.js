@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import extension from "./wait-for-agent.js";
+import extension from "../pi/agent/extensions/wait-for-agent.js";
 
 const RETRY_MS = 5;
 const settle = () => new Promise((resolve) => setTimeout(resolve, RETRY_MS * 6));

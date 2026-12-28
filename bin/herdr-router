@@ -30,9 +30,7 @@ if [ "$agent" = claude ]; then
     claude --append-system-prompt "$prompt" "$@"
 else
     # Unlike Claude, pi doesn't load the house rules on its own.
-    pi --extension "$dotfiles/config/pi/wait-for-agent.js" \
-        --extension "$dotfiles/config/pi/compact-tools.js" \
-        --append-system-prompt "$dotfiles/config/opencode/AGENTS.md" \
+    pi --append-system-prompt "$dotfiles/config/opencode/AGENTS.md" \
         --append-system-prompt "$prompt" "$@"
 fi
 status=$?
