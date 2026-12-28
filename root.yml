@@ -6,8 +6,6 @@
     - name: reload systemd
       systemd_service:
         daemon_reload: true
-    - name: reload apparmor
-      command: apparmor_parser -r -T -W /etc/apparmor.d/bwrap
     - name: restart upower
       systemd_service:
         name: upower.service
@@ -33,17 +31,8 @@
         label: "{{ item.path }}"
       notify:
         - reload systemd
-        - reload apparmor
         - restart upower
       tags: always
-    # bin/pino runs pi under bubblewrap, which needs the profile in files/root to
-    # create a user namespace.
-    - block:
-        - apt:
-            name: bubblewrap
-            state: present
-          notify: reload apparmor
-      tags: pi-sandbox
     # systemd-boot instead of GRUB. Through GRUB, the firmware's memory map
     # changed between boots on my Framework Laptop 13 (12th gen Intel), and the
     # kernel then refuses to resume from hibernation. GRUB stays installed as a
