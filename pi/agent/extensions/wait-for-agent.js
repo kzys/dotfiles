@@ -49,6 +49,8 @@ export default function (pi, retryMs = 1000) {
       required: ["address"],
     },
     async execute(_id, { address }) {
+      // These exit at the end of the turn, before any wait could.
+      if (["print", "json"].includes(ctx.mode)) throw new Error(`Can't wait in the background in ${ctx.mode} mode.`);
       const text = waits.has(address) ? `Already waiting for ${address}.` : `Waiting for ${address}.`;
       if (!waits.has(address)) {
         waits.add(address);

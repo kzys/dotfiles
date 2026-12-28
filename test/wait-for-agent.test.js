@@ -6,8 +6,8 @@ const RETRY_MS = 5;
 const settle = () => new Promise((resolve) => setTimeout(resolve, RETRY_MS * 6));
 
 /** Starts the extension in a stand-in for pi whose session has entries.
- * end(address) ends the hc wait for it. */
-function start(entries = []) {
+ * mode is how pi runs. end(address) ends the hc wait for it. */
+function start(entries = [], mode = "tui") {
   const handlers = {};
   const running = new Map();
   const s = { entries, sent: [], idle: true, running: () => [...running.keys()] };
@@ -23,7 +23,7 @@ function start(entries = []) {
     }),
   };
   extension(pi, RETRY_MS);
-  handlers.session_start({}, { isIdle: () => s.idle, sessionManager: { getBranch: () => entries } });
+  handlers.session_start({}, { mode, isIdle: () => s.idle, sessionManager: { getBranch: () => entries } });
   s.end = (address) => running.get(address)(0);
   s.shutdown = () => handlers.session_shutdown({});
   return s;
@@ -72,4 +72,11 @@ test("a session that starts again waits for what is left", async () => {
   const after = start(before.entries);
   assert.deepEqual(after.running(), ["t2", "t3"]);
   after.shutdown();
+});
+
+test("refuses to wait where pi exits after the turn", async () => {
+  const s = start([], "print");
+  await assert.rejects(s.wait("t1"), /print mode/);
+  assert.deepEqual(s.running(), []);
+  s.shutdown();
 });
