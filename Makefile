@@ -13,7 +13,7 @@ lint: $(DEPS)
 test: $(DEPS)
 	uv run python -m pytest test -v
 	npm --prefix $(WEB) test
-	node --test config/herdr-app/mods/toolbar/router.test.js config/pi/wait-for-agent.test.js
+	node --test config/herdr-app/mods/toolbar/router.test.js test/wait-for-agent.test.js
 
 # Installed again only when the lock file changes.
 $(DEPS): $(WEB)/package-lock.json
