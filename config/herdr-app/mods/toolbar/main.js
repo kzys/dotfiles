@@ -110,9 +110,9 @@ export default class Toolbar extends View {
       raiseSpace();
       return;
     }
-    // Only Claude: herdr-router then clears its labels and leaves the shell.
-    const killed = await exec("pkill", ["-TERM", "-P", String(router.foreground.pid), "-x", "claude"]);
-    if (killed.code !== 0) return failed(killed.stderr.trim() || "Couldn't find its Claude to stop.");
+    // Only the agent: herdr-router then clears its labels and leaves the shell.
+    const killed = await exec("pkill", ["-TERM", "-P", String(router.foreground.pid), "-x", "claude|pi"]);
+    if (killed.code !== 0) return failed(killed.stderr.trim() || "Couldn't find its agent to stop.");
     for (let waited = 0; waited < EXIT_MS; waited += EXIT_CHECK_MS) {
       await sleep(cx, EXIT_CHECK_MS);
       const t = terminals().find((t) => t.address === router.address);

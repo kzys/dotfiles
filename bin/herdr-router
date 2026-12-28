@@ -1,20 +1,39 @@
 #!/bin/sh
-# herdr-router [args...] starts Claude as the router, which gives requests
-# to projects, passing it args. It works in ~/project/_router: a name
-# starting with _ keeps it from being taken for a project.
+# herdr-router [--claude] [args...] starts pi, or Claude with --claude, as
+# the router, which gives requests to projects, passing it args. It works
+# in ~/project/_router: a name starting with _ keeps it from being taken
+# for a project.
+#
+# pi runs without a sandbox or permission prompts: the router needs hc, and
+# through it could start anything outside a sandbox anyway.
 
+agent=pi
+if [ "${1:-}" = --claude ]; then
+    agent=claude
+    shift
+fi
 dotfiles=$(dirname "$(dirname "$(readlink -f "$0")")")
 dir=$HOME/project/_router
 mkdir -p "$dir" && cd "$dir" || exit 1
+# Where Claude keeps the memory all projects share.
+memory=$HOME/.claude/projects/$(echo "$HOME/project" | tr / -)/memory
+prompt=$(sed "s|\$dotfiles|$dotfiles|g; s|\$memory|$memory|g" "$dotfiles/ROUTER.md")
 # In a herdr-core terminal, mark it as the router, for whatever looks for
-# one, and pin it to the top of the Herdr app's agent lists, until Claude
-# exits and leaves the shell.
+# one, and pin it to the top of the Herdr app's agent lists, until the
+# agent exits and leaves the shell.
 if [ -n "${HC_TERMINAL_ID:-}" ]; then
     # Pinned by its label: the app's terminal.pin command fails for a
     # terminal as new as this one.
     hc label "$HC_TERMINAL_ID" role=router herdr.pinned=1 >/dev/null
 fi
-claude --append-system-prompt "$(sed "s|\$dotfiles|$dotfiles|g" "$dotfiles/ROUTER.md")" "$@"
+if [ "$agent" = claude ]; then
+    claude --append-system-prompt "$prompt" "$@"
+else
+    # Unlike Claude, pi doesn't load the house rules on its own.
+    pi --extension "$dotfiles/config/pi/wait-for-agent.js" \
+        --append-system-prompt "$dotfiles/config/opencode/AGENTS.md" \
+        --append-system-prompt "$prompt" "$@"
+fi
 status=$?
 if [ -n "${HC_TERMINAL_ID:-}" ]; then
     hc label "$HC_TERMINAL_ID" role= herdr.pinned= >/dev/null
