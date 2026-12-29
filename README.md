@@ -44,7 +44,9 @@ fires without an active login session.
 
 ## Herdr agent selection
 
-Codex is the default. Choose another agent explicitly:
+The `default-agent` file selects the default for `hp`, the project picker,
+and `cdc`. Change its single line to `claude` or `codex`; new requests read
+it without restarting the server. Choose another agent explicitly:
 
 ```sh
 hp --agent claude

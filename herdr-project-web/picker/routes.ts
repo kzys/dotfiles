@@ -6,12 +6,14 @@ import { appOpener, appPanes } from "../herdr/app.ts";
 import { jsonBody, limit, only } from "../http.ts";
 import { type PlanDeps, choices, open, paneRecords, plan, rowNotes } from "./rows.ts";
 import { codexSessions } from "../agents/sessions.ts";
+import type { Agent } from "../agents/launch.ts";
 
 /** What the picker's routes need of the server. */
 export type PickerServer = {
   projectRoot: string;
   // herdr-project, which starts agents.
   launcher: string;
+  defaultAgent: () => Agent;
   planDeps: PlanDeps;
 };
 
@@ -20,7 +22,10 @@ export type PickerServer = {
  * may do. */
 export function routePicker(routes: Hono, server: PickerServer, allowed: (headers: Headers) => boolean) {
   const panes = async () => paneRecords(await appPanes());
-  routes.get("/picker", async (c) => c.json(choices(await panes(), server.projectRoot, codexSessions())));
+  routes.get("/picker", async (c) => c.json({
+    agent: server.defaultAgent(),
+    rows: choices(await panes(), server.projectRoot, codexSessions()),
+  }));
   routes.get("/picker/notes", (c) => c.text(rowNotes(c.req.query("kind") ?? "", c.req.query("dir") ?? "", c.req.query("session") ?? "")));
   routes.post("/picker/open", limit(), only(allowed), async (c) => {
     const { row, agent } = await jsonBody(c);

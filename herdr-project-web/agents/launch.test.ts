@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import {
-  agentCommand, launchDirectory, launchScript, newProject, parseAgent, projectDir, quote, startIn,
+  agentCommand, defaultAgent, launchDirectory, launchScript, newProject, parseAgent, projectDir, quote, startIn,
 } from "./launch.ts";
 
 const temp = () => realpathSync(mkdtempSync(join(tmpdir(), "launch-")));
@@ -17,12 +17,24 @@ function dotfiles() {
   return dir;
 }
 
+test("reads the default agent from the checkout", () => {
+  const dir = dotfiles();
+  for (const agent of ["codex", "claude"]) {
+    writeFileSync(join(dir, "default-agent"), agent + "\n");
+    assert.equal(defaultAgent(dir), agent);
+  }
+  writeFileSync(join(dir, "default-agent"), "opencode\n");
+  assert.throws(() => defaultAgent(dir), /invalid default-agent/);
+});
+
 test("selects the agent, leaving the rest and what follows --", () => {
-  assert.deepEqual(parseAgent([]), { agent: "codex", argv: [] });
-  assert.deepEqual(parseAgent(["--agent", "claude", "--resume", "s"]), { agent: "claude", argv: ["--resume", "s"] });
-  assert.deepEqual(parseAgent(["--agent", "codex", "--resume", "x"]), { agent: "codex", argv: ["--resume", "x"] });
-  assert.deepEqual(parseAgent(["--agent=codex", "--", "--agent", "other"]), { agent: "codex", argv: ["--", "--agent", "other"] });
-  assert.throws(() => parseAgent(["--agent", "nobody"]));
+  assert.deepEqual(parseAgent([], () => "codex"), { agent: "codex", argv: [] });
+  assert.deepEqual(parseAgent([], () => "claude"), { agent: "claude", argv: [] });
+  assert.deepEqual(parseAgent(["--agent", "claude", "--resume", "s"], () => "codex"), { agent: "claude", argv: ["--resume", "s"] });
+  assert.deepEqual(parseAgent(["--agent", "codex", "--resume", "x"], () => "claude"), { agent: "codex", argv: ["--resume", "x"] });
+  assert.deepEqual(parseAgent(["--agent=codex", "--", "--agent", "other"], () => "claude"), { agent: "codex", argv: ["--", "--agent", "other"] });
+  assert.throws(() => parseAgent(["--agent", "nobody"], () => "codex"));
+  assert.deepEqual(parseAgent(["--agent", "claude"], () => { throw new Error("no default"); }), { agent: "claude", argv: [] });
 });
 
 test("finds the project holding a directory, through symlinks", () => {

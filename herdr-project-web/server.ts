@@ -30,6 +30,7 @@ import { batch } from "@preact/signals-core";
 import { AGAIN, effect } from "./store.ts";
 import { Facts, type FactValues } from "./facts.ts";
 import { AgentReports } from "./agents/agent-reports.ts";
+import { defaultAgent } from "./agents/launch.ts";
 import { Asks, askees, summarizeAll } from "./ask/ask.ts";
 import { type AsksServer, routeAsks, routeReplies } from "./ask/routes.ts";
 import { Namer } from "./agents/naming.ts";
@@ -280,6 +281,7 @@ const launcher = join(dotfiles, "bin/herdr-project");
 const picker: PickerServer = {
   projectRoot,
   launcher,
+  defaultAgent: () => defaultAgent(dotfiles),
   planDeps: {
     background,
     stop: (id: string) => promisify(execFile)("claude", ["stop", id]).then(() => true, () => false),
@@ -407,7 +409,7 @@ socket.post("/launch", limit((c) => c.text("arguments too long", 413)), async (c
 socket.post("/statusline", limit(), async (c) => c.text(reports.statusReport(await jsonBody(c))));
 socket.get("/sessions", (c) =>
   // The directories the agent's sessions ran in.
-  c.json(c.req.query("agent") === "codex" ? codexSessionDirs(codexSessions()) : claudeSessionDirs())
+  c.json((c.req.query("agent") || defaultAgent(dotfiles)) === "codex" ? codexSessionDirs(codexSessions()) : claudeSessionDirs())
 );
 // From an agent that opened or changed a pull request, for the board.
 socket.post("/pulls/check", (c) => {

@@ -4,7 +4,7 @@
 # branch, last activity and title. With --pick, the user chooses one with
 # fzf, and it prints just the directory.
 
-agent=codex
+agent=
 pick=
 while [ $# -gt 0 ]; do
     case $1 in
@@ -16,7 +16,7 @@ while [ $# -gt 0 ]; do
 done
 state=${XDG_STATE_HOME:-$HOME/.local/state}
 listed=$(curl --silent --fail --max-time 30 --unix-socket "$state/herdr-project/run/server.sock" \
-    "http://localhost/sessions?agent=$agent") || exit 1
+    "http://localhost/sessions${agent:+?agent=$agent}") || exit 1
 rows=$(printf '%s' "$listed" | jq -r '.[] | [.cwd, .branch, .at, .title] | @tsv')
 if [ -z "$pick" ]; then
     printf '%s\n' "$rows"

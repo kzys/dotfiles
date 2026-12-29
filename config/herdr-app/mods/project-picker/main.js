@@ -13,7 +13,7 @@ import { hint, ownAgent, spans, visible, words } from "./rows.js";
 // herdr-project-web's page, which listens only on this machine.
 const SERVER = "http://127.0.0.1:9000";
 // As AGENTS in herdr-project-web's launch.ts.
-const AGENTS = ["codex", "claude", "opencode"];
+const AGENTS = ["claude", "codex", "opencode"];
 // Tab and shift+Tab, as actions: as plain keys, a binding for moving focus
 // takes them before on_key_down sees them.
 const BINDINGS = [
@@ -40,8 +40,8 @@ async function ask(method, path, body) {
   return text;
 }
 
-/** Returns the rows, starting the server through herdr-project, as for
- * agents, if it doesn't answer, and waiting up to 30 seconds for it. */
+/** Returns the rows and default agent, starting the server through
+ * herdr-project if it doesn't answer, and waiting up to 30 seconds for it. */
 async function load(cx) {
   try {
     return JSON.parse(await ask("GET", "/picker"));
@@ -66,7 +66,7 @@ export default class ProjectPicker extends View {
     this.cursor = 0;
     // The agent for new sessions, and the one for the selected session, if
     // not its own.
-    this.agent = AGENTS[0];
+    this.agent = null;
     this.other = null;
     // Notes by row, read once: the picker is short-lived.
     this.notes = new Map();
@@ -84,7 +84,9 @@ export default class ProjectPicker extends View {
     }
     cx.spawn(async (cx) => {
       try {
-        this.rows = await load(cx);
+        const { rows, agent } = await load(cx);
+        this.rows = rows;
+        this.agent = agent;
         this.shown = visible(this.rows, this.input.value());
         this.moveTo(0, cx);
       } catch (e) {
@@ -150,6 +152,7 @@ export default class ProjectPicker extends View {
 
   /** Makes agent the one that opens the selected row. */
   setAgent(agent, cx) {
+    if (!this.rows) return;
     const row = this.rows?.[this.shown[this.cursor]];
     if (row?.[0] === "session") this.other = agent;
     else this.agent = agent;
