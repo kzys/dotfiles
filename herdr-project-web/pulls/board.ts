@@ -1,33 +1,32 @@
-// The board of the user's pull requests, each in the column of how far
-// it has come.
+// The board of the user's pull requests, each at the stage of how far it
+// has come, in the lane that has that stage.
 
 import type { CopilotReview, PullRequest as Pull } from "../github/pullrequest.ts";
 import type { Owner } from "../checks/owners.ts";
 
-// The board's columns, in order, each titled by what its pull requests
-// wait for.
+// The stages, in order, each with its title.
 export const STAGES = [
-  ["ci", "Waiting for CI"],
-  ["draft", "Waiting for Copilot"],
-  ["copilot", "Waiting for review"],
-  ["reviewed", "Waiting for approval"],
+  ["draft", "Draft"],
+  ["computers", "Waiting for computers"],
+  ["approval", "Waiting for approval"],
   ["approved", "Waiting for merge"],
   ["merged", "Merged"],
 ] as const;
 
 export type Stage = (typeof STAGES)[number][0];
 
-// The columns the user moves cards to: the others are GitHub's to say.
-export const MOVABLE: readonly Stage[] = ["copilot", "reviewed"];
+// The board's columns, in order, each with its title and its stages.
+export const LANES: readonly (readonly [string, readonly Stage[]])[] = [
+  ["Prep", ["draft", "computers"]],
+  ["Review", ["approval"]],
+  ["Finish", ["approved", "merged"]],
+];
 
-// The columns whose pull requests wait for the user.
-export const MINE: readonly Stage[] = ["copilot", "approved"];
+// The stages whose pull requests wait for the user.
+export const MINE: readonly Stage[] = ["draft", "approved"];
 
-// More cards than this in a column of MINE are too many to leave waiting.
+// More cards than this at a stage of MINE are too many to leave waiting.
 export const MINE_MAX = 5;
-
-// The column the user moved each open pull request to, by url.
-export type Moves = Record<string, Stage>;
 
 // The number of each org's color, no two the same, as orgHue takes it.
 export type OrgColors = Record<string, number>;
@@ -42,8 +41,6 @@ export function orgHue(n: number): number {
 
 const orgOf = (pr: Pull) => pr.repo.split("/")[0];
 
-const rank = (s: Stage) => STAGES.findIndex(([t]) => t === s);
-
 // How long a merged pull request stays on the board.
 export const MERGED_MS = 86400_000;
 
@@ -57,13 +54,8 @@ export type Card = {
   label: string;
   title: string;
   stage: Stage;
-  draft: boolean;
   checks: string | null;
   copilot: CopilotReview;
-  // The column the user moved it to, or null, and the one GitHub alone
-  // would put it in.
-  moved: Stage | null;
-  found: Stage;
   // What came of asking Copilot to review it, as askCopilot keeps it, or
   // null if it wasn't asked.
   copilotAsk: string | null;
@@ -74,34 +66,23 @@ export type Card = {
   mergedAt: string | null;
 };
 
-/** Returns the column of pr: the furthest it has come, whether or not
- * it passed the stages before, or moved, the column the user moved it to,
- * if that is further. Without checks, it has none to wait for. */
-export function stage(pr: Pull, moved: Stage | null = null): Stage {
-  const found: Stage =
-    pr.state === "MERGED" ? "merged" : pr.review === "APPROVED" ? "approved" : pr.copilot === "passed" ? "copilot"
-    : pr.checks === "SUCCESS" || pr.checks === null ? "draft" : "ci";
-  return moved && rank(moved) > rank(found) ? moved : found;
-}
-
-/** Returns the column to move a card in column from to by step, 1 for the
- * next or -1 for the one before, as the user can: a column of MOVABLE,
- * or null to undo the move. Returns undefined if the user can't move it
- * that way. */
-export function moveTo(from: Stage, step: 1 | -1): Stage | null | undefined {
-  const to = STAGES[rank(from) + step]?.[0];
-  if (step === 1) return to && MOVABLE.includes(to) ? to : undefined;
-  if (!MOVABLE.includes(from)) return undefined;
-  return to && MOVABLE.includes(to) ? to : null;
+/** Returns the stage of pr. Computers are waited for while its checks run
+ * or fail, and while Copilot, if it was ever asked, hasn't reviewed it or
+ * has threads open. Without checks, it has none to wait for. */
+export function stage(pr: Pull): Stage {
+  if (pr.state === "MERGED") return "merged";
+  if (pr.draft) return "draft";
+  if (pr.checks !== null && pr.checks !== "SUCCESS") return "computers";
+  if (pr.copilot === "requested" || pr.copilot === "unresolved") return "computers";
+  return pr.review === "APPROVED" ? "approved" : "approval";
 }
 
 /** Returns the cards of prs for the board: the open ones and the merged
  * ones, with their projects from owners (by url),
- * named by name, in the columns the user moved them to in moves, with
- * what came of asking Copilot from asks and their orgs' colors from
- * colors. */
+ * named by name, with what came of asking Copilot from asks and their
+ * orgs' colors from colors. */
 export function cards(
-  prs: Pull[], owners: Record<string, Owner | null>, name: (dir: string) => string, moves: Moves, asks: CopilotAsks = {},
+  prs: Pull[], owners: Record<string, Owner | null>, name: (dir: string) => string, asks: CopilotAsks = {},
   colors: OrgColors = {},
 ): Card[] {
   const shown = (pr: Pull) => pr.state === "OPEN" || (pr.state === "MERGED" && !!pr.mergedAt);
@@ -114,12 +95,9 @@ export function cards(
       orgHue: color === undefined ? null : orgHue(color),
       label: `${pr.repo.split("/")[1]}#${pr.number}`,
       title: pr.title,
-      stage: stage(pr, moves[pr.url] ?? null),
-      draft: pr.draft,
+      stage: stage(pr),
       checks: pr.checks,
       copilot: pr.copilot,
-      moved: moves[pr.url] ?? null,
-      found: stage(pr),
       copilotAsk: asks[pr.url] ?? null,
       project: dir ? name(dir) : null,
       projectDir: dir,
@@ -140,6 +118,19 @@ export function sortByOrg(cards: Card[]): Card[] {
   return [...cards].sort((a, b) => a.org.localeCompare(b.org));
 }
 
+/** Returns the cards of each lane, in a group for each of its stages, in
+ * order, the cards of each in the order cards has them. */
+export function byLane(cards: Card[]): { title: string; groups: { stage: Stage; cards: Card[] }[] }[] {
+  return LANES.map(([title, stages]) => ({
+    title, groups: stages.map((stage) => ({ stage, cards: cards.filter((c) => c.stage === stage) })),
+  }));
+}
+
+/** Reports whether more than MINE_MAX of cards are at one stage of MINE. */
+export function tooMany(cards: Card[]): boolean {
+  return MINE.some((s) => cards.filter((c) => c.stage === s).length > MINE_MAX);
+}
+
 /** Returns colors with one for each org of prs too, the first ones no
  * other org has. */
 export function withOrgColors(colors: OrgColors, prs: Pull[]): OrgColors {
@@ -155,14 +146,6 @@ export function withOrgColors(colors: OrgColors, prs: Pull[]): OrgColors {
   return next;
 }
 
-/** Returns moves without those of pull requests prs has as closed or
- * merged. A pull request the search doesn't find may still be open, so
- * its move stays, even if it closed unseen. */
-export function stillMoved(moves: Moves, prs: Pull[]): Moves {
-  const done = new Set(prs.filter((p) => p.state !== "OPEN").map((p) => p.url));
-  return Object.fromEntries(Object.entries(moves).filter(([u]) => !done.has(u)));
-}
-
 // What came of asking Copilot to review each pull request, by url:
 // "requested", or why the request failed.
 export type CopilotAsks = Record<string, string>;
@@ -172,13 +155,6 @@ export function isOpen(prs: Pull[], url: unknown): boolean {
   return prs.some((p) => p.url === url && p.state === "OPEN");
 }
 
-/** Returns moves with the pull request at url in column stage, or back in
- * the column GitHub puts it in for null. */
-export function withMove(moves: Moves, url: string, stage: Stage | null): Moves {
-  const { [url]: _, ...rest } = moves;
-  return stage ? { ...rest, [url]: stage } : rest;
-}
-
 /** Returns asks without those of pull requests not in open, the URLs of
  * the open ones. */
 export function stillAsked(asks: CopilotAsks, open: string[]): CopilotAsks {
@@ -186,11 +162,11 @@ export function stillAsked(asks: CopilotAsks, open: string[]): CopilotAsks {
   return Object.fromEntries(Object.entries(asks).filter(([url]) => urls.has(url)));
 }
 
-/** Returns whether the user can ask Copilot to review card: once its
- * checks pass and until Copilot's review lets it on, so also while its
- * threads are open, to ask again once they are addressed. */
+/** Returns whether the user can ask Copilot to review card: while it is
+ * open, until Copilot passes it, so also while its threads are open, to
+ * ask again once they are addressed. */
 export function canAskCopilot(card: Card): boolean {
-  return card.stage === "draft";
+  return card.stage !== "merged" && (card.copilot === "none" || card.copilot === "unresolved");
 }
 
 /** Asks Copilot through request to review the pull request at url, and

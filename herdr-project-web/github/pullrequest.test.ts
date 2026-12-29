@@ -21,6 +21,12 @@ test("reads how far Copilot's review has come", () => {
   assert.equal(copilotReview(node(1)), "passed");
   assert.equal(copilotReview(node(1, thread(true, "copilot-pull-request-reviewer"), thread(false, "someone"))), "passed");
   assert.equal(copilotReview(node(1, thread(false, "copilot-pull-request-reviewer"))), "unresolved");
+  const requests = (...logins: (string | null)[]) => ({
+    reviewRequests: { nodes: logins.map((login) => ({ requestedReviewer: login === null ? null : { login } })) },
+  });
+  assert.equal(copilotReview(requests(null, "copilot-pull-request-reviewer")), "requested");
+  assert.equal(copilotReview({ ...node(1), ...requests("copilot-pull-request-reviewer") }), "requested");
+  assert.equal(copilotReview({ ...node(1), ...requests(null, "another-bot") }), "passed");
   // Threads it can't read all of may hide an unresolved one.
   assert.equal(copilotReview({ copilotReviews: { totalCount: 1 } }), "unresolved");
   assert.equal(copilotReview({ ...node(1), reviewThreads: { pageInfo: { hasNextPage: true }, nodes: [] } }), "unresolved");

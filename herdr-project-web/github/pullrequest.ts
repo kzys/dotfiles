@@ -43,10 +43,12 @@ export type PullRequest = {
   copilotReviews: number;
 };
 
-// How far Copilot's review of a pull request has come: not reviewed,
-// reviewed with threads of its still unresolved, or reviewed with all
-// of them resolved.
-export type CopilotReview = "none" | "unresolved" | "passed";
+// How far Copilot's review of a pull request has come: neither reviewed
+// nor asked for, asked for and not there yet, reviewed with threads of its
+// still unresolved, or reviewed with all of them resolved.
+export type CopilotReview = "none" | "requested" | "unresolved" | "passed";
+
+const COPILOT = "copilot-pull-request-reviewer";
 
 /** Orders strings by code unit, the same everywhere, unlike localeCompare. */
 export const byString = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
@@ -64,15 +66,17 @@ export function runs(contexts: any[]): Run[] {
 }
 
 /** Returns how far Copilot's review of node, a pull request as the
- * search returns it, has come. A review on an older commit counts:
+ * search returns it, has come. One asked for again is requested, whatever
+ * came of the last. A review on an older commit counts:
  * addressing Copilot's comments usually means pushing another. Threads
  * it can't read all of count as unresolved. */
 export function copilotReview(node: any): CopilotReview {
+  if (node?.reviewRequests?.nodes?.some((r: any) => r?.requestedReviewer?.login === COPILOT)) return "requested";
   if (!node?.copilotReviews?.totalCount) return "none";
   const threads = node.reviewThreads;
   if (!Array.isArray(threads?.nodes) || threads.pageInfo?.hasNextPage !== false) return "unresolved";
   const open = threads.nodes.some(
-    (t: any) => !t?.isResolved && t?.comments?.nodes?.[0]?.author?.login === "copilot-pull-request-reviewer");
+    (t: any) => !t?.isResolved && t?.comments?.nodes?.[0]?.author?.login === COPILOT);
   return open ? "unresolved" : "passed";
 }
 

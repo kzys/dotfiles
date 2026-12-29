@@ -1,63 +1,24 @@
 // The page's board of the user's pull requests.
 
 import { useState } from "preact/hooks";
-import { type Card, MINE, MINE_MAX, STAGES, type Stage, canAskCopilot, moveTo, recent, sortByOrg } from "./board.ts";
+import { type Card, STAGES, type Stage, byLane, canAskCopilot, recent, sortByOrg, tooMany } from "./board.ts";
 import { projectHref } from "../pages.ts";
 import type { State } from "../state.ts";
 import { matches } from "../ui.tsx";
 
 const COPILOT: Record<Card["copilot"], string> = {
   none: "Copilot not reviewed",
+  requested: "Copilot review requested",
   unresolved: "Copilot threads open",
   passed: "Copilot passed",
 };
 
-/** Returns what a card before Copilot's column says of its review. */
+const STAGE_TITLES = new Map<Stage, string>(STAGES);
+
+/** Returns what card says of Copilot's review. */
 function copilotNote(card: Card): string {
   if (card.copilot !== "none" || !card.copilotAsk) return COPILOT[card.copilot];
-  return card.copilotAsk === "requested" ? "Copilot review requested" : `Copilot request failed: ${card.copilotAsk}`;
-}
-
-/** Returns the buttons that move card to the next column and, if the
- * user moved it there, back, as far as moveTo lets the user. */
-function MoveButtons({ card }: { card: Card }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const next = moveTo(card.stage, 1);
-  // Only a move of the user's can be undone, and only while GitHub alone
-  // would put the card behind it.
-  const back = card.moved === card.stage && card.found !== card.stage ? moveTo(card.stage, -1) : undefined;
-  const move = async (stage: Stage | null) => {
-    setBusy(true);
-    setError("");
-    try {
-      const res = await fetch("/pulls/stage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: card.url, stage }),
-      });
-      if (!res.ok) setError(`failed (${res.status})`);
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <>
-      {back !== undefined && (
-        <button type="button" class="board-review" disabled={busy} onClick={() => move(back)}>
-          Move back
-        </button>
-      )}
-      {next !== undefined && (
-        <button type="button" class="board-review" disabled={busy} onClick={() => move(next)}>
-          Move to next
-        </button>
-      )}
-      {error && <span class="pr-failed">{error}</span>}
-    </>
-  );
+  return card.copilotAsk === "requested" ? COPILOT.requested : `Copilot request failed: ${card.copilotAsk}`;
 }
 
 /** Returns the button that asks Copilot to review card, if the user can. */
@@ -113,11 +74,9 @@ function BoardCard({ card }: { card: Card }) {
       </div>
       {open && (
         <div class="pr-meta">
-          {card.draft && <span class="badge badge-wait">draft</span>}
           {failing && <span class="badge badge-bad">checks failing</span>}
-          {(card.stage === "ci" || card.stage === "draft") && <span>{copilotNote(card)}</span>}
+          <span>{copilotNote(card)}</span>
           <CopilotButton card={card} />
-          <MoveButtons card={card} />
         </div>
       )}
     </li>
@@ -139,7 +98,8 @@ function OrgLegend({ cards }: { cards: Card[] }) {
 }
 
 /** Returns the board of the user's pull requests in state matching
- * query, as of now, a column for each stage, sorted by org. */
+ * query, as of now, a column for each lane, its cards grouped by
+ * stage and sorted by org. */
 export function BoardView({ state, query, now }: { state: State; query: string; now: number }) {
   if (!state.board) {
     return <p class="empty">The board needs the watcher. Run <code>herdr-project --watch</code>.</p>;
@@ -150,23 +110,27 @@ export function BoardView({ state, query, now }: { state: State; query: string; 
   return (
     <main class="board">
       {cards.length ? <OrgLegend cards={cards} /> : <p class="empty">No pull requests.</p>}
-      {cards.length > 0 && STAGES.map(([stage, title]) => {
-        const here = cards.filter((c) => c.stage === stage);
-        const mine = MINE.includes(stage);
+      {cards.length > 0 && byLane(cards).map(({ title, groups }) => {
+        const here = groups.flatMap((g) => g.cards);
         return (
-          <section key={stage} class="column board-column">
-            <h2 class={mine ? (here.length > MINE_MAX ? "board-mine board-many" : "board-mine") : undefined}>
+          <section key={title} class="column board-column">
+            <h2 class={tooMany(here) ? "board-many" : undefined}>
               {title} <span class="count">{here.length || ""}</span>
             </h2>
-            {here.length ? (
-              <ul>
-                {here.map((c) => (
-                  <BoardCard key={c.url} card={c} />
-                ))}
-              </ul>
-            ) : (
-              <p class="empty">None.</p>
-            )}
+            {groups.map((g) => (
+              <section key={g.stage} class="board-stage">
+                <h3>{STAGE_TITLES.get(g.stage)}</h3>
+                {g.cards.length ? (
+                  <ul>
+                    {g.cards.map((c) => (
+                      <BoardCard key={c.url} card={c} />
+                    ))}
+                  </ul>
+                ) : (
+                  <p class="empty">None.</p>
+                )}
+              </section>
+            ))}
           </section>
         );
       })}
