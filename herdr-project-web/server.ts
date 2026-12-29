@@ -99,8 +99,8 @@ for (const f of bundle.outputFiles)
 const clients = new Set<SSEStreamingApi>();
 const logError = (e: unknown) => console.error("herdr-project-web:", e);
 
-// The columns the user moved pull requests to, what came of asking
-// Copilot to review each, and the orgs' colors.
+// What came of asking Copilot to review each pull request, and the orgs'
+// colors.
 const boardStore = new BoardStore(stateDir, logError);
 
 // What the server knows, which its sources set and from which the page and
@@ -295,7 +295,7 @@ page.use(async (c, next) => (hosts.has(c.req.header("host") ?? "") ? next() : c.
 page.onError((e, c) => (e instanceof HTTPException ? e.getResponse() : c.json({ error: e.message }, 500)));
 // The pull requests' board, which only the watcher's server keeps, and
 // only the page may change.
-routePulls(page, { latest: () => pulls.latest(), board: boardStore },
+routePulls(page, { latest: () => pulls.latest(), board: boardStore, checkSoon: checkPullRequestsSoon },
   (headers) => !!orgs && fromPage(headers, hosts));
 // Only the watcher's server, which delivers them, and only the page.
 routeAgents(page, agentActions, (headers) => !!orgs && fromPage(headers, hosts));

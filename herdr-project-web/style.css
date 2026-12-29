@@ -563,7 +563,7 @@ code { font-family: var(--mono); font-size: var(--normal); }
 
 
 /* The board of pull requests, each marked with its org's color. */
-main.board { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-5); }
+main.board { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-5); }
 @media (max-width: 900px) { main.board { grid-template-columns: minmax(0, 1fr); } }
 .board > .empty, .board-orgs { grid-column: 1 / -1; }
 .board-orgs {
@@ -576,10 +576,13 @@ main.board { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-
   font-size: var(--normal);
 }
 .board-orgs li { padding-left: var(--space-3); border-left: var(--space-4) solid var(--org, var(--faint)); line-height: 1; }
-/* Columns waiting for the user, red when too many wait. */
-.board-column > h2.board-mine { font-weight: 700; }
+/* A column where too many wait for the user. */
 .board-column > h2.board-many { color: var(--red); }
-.board-column > ul { margin: 0; padding: 0; list-style: none; }
+.board-stage > h3 { margin: 0 0 var(--space-3); font-size: var(--normal); font-weight: 400; }
+.board-stage > .empty { margin: 0; font-size: var(--normal); }
+.board-stage > ul { margin: 0; padding: 0; list-style: none; }
+/* A line between the stages of a column, even if one is empty. */
+.board-stage + .board-stage { margin-top: var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--faint); }
 .board-card {
   margin-bottom: var(--space-3);
   padding: var(--space-3) var(--space-4);

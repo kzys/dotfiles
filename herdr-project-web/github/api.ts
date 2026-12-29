@@ -20,6 +20,7 @@ query($q: String!, $first: Int!, $after: String) {
       ... on PullRequest {
         number title url state isDraft headRefName baseRefName reviewDecision mergedAt
         copilotReviews: reviews(first: 1, author: "copilot-pull-request-reviewer[bot]") { totalCount }
+        reviewRequests(first: 100) { nodes { requestedReviewer { ... on Bot { login } } } }
         reviewThreads(first: 100) {
           pageInfo { hasNextPage }
           nodes { isResolved comments(first: 1) { nodes { author { login } } } }
