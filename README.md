@@ -44,12 +44,12 @@ fires without an active login session.
 
 ## Herdr agent selection
 
-Choose an agent explicitly; Claude is the default:
+Codex is the default. Choose another agent explicitly:
 
 ```sh
-hp --agent codex
-hp --agent codex --resume <session-id>
-cdc --agent codex
+hp --agent claude
+hp --agent claude --resume <session-id>
+cdc --agent claude
 ```
 
 The Herdr app's project picker lists Claude and Codex sessions together,

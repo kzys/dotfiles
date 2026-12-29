@@ -4,7 +4,7 @@
 # branch, last activity and title. With --pick, the user chooses one with
 # fzf, and it prints just the directory.
 
-agent=claude
+agent=codex
 pick=
 while [ $# -gt 0 ]; do
     case $1 in

@@ -18,7 +18,8 @@ function dotfiles() {
 }
 
 test("selects the agent, leaving the rest and what follows --", () => {
-  assert.deepEqual(parseAgent([]), { agent: "claude", argv: [] });
+  assert.deepEqual(parseAgent([]), { agent: "codex", argv: [] });
+  assert.deepEqual(parseAgent(["--agent", "claude", "--resume", "s"]), { agent: "claude", argv: ["--resume", "s"] });
   assert.deepEqual(parseAgent(["--agent", "codex", "--resume", "x"]), { agent: "codex", argv: ["--resume", "x"] });
   assert.deepEqual(parseAgent(["--agent=codex", "--", "--agent", "other"]), { agent: "codex", argv: ["--", "--agent", "other"] });
   assert.throws(() => parseAgent(["--agent", "nobody"]));

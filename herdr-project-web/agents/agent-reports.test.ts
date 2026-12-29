@@ -36,9 +36,9 @@ test("labels a Codex session's terminal as it starts and with its messages", asy
   const launch = (terminal: string, ...args: string[]) =>
     reports.launch(new URLSearchParams([["cwd", project], ["pid", "1"], ["terminal", terminal], ...args.map((a) => ["arg", a])]));
   launch("t1", "--agent", "codex", "--resume", "c1");
-  launch("t2", "--agent", "codex");
+  assert.match(launch("t2"), /exec 'codex' '--no-daemon'/);
   launch("", "--agent", "codex");
-  launch("t3", "--resume", "s1");
+  assert.match(launch("t3", "--agent", "claude", "--resume", "s1"), /exec 'claude'/);
   assert.deepEqual(labels.splice(0), [["t1", "c1"], ["t2", ""]]);
   await reports.onHook({ agent: "codex", event: "UserPromptSubmit", terminal: "t2" }, { session_id: "c2" });
   await reports.onHook({ agent: "codex", event: "UserPromptSubmit", terminal: "" }, { session_id: "c3" });

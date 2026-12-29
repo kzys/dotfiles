@@ -4,14 +4,14 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-export const AGENTS = ["claude", "codex", "opencode"] as const;
+export const AGENTS = ["codex", "claude", "opencode"] as const;
 export type Agent = (typeof AGENTS)[number];
 
-/** Returns the agent --agent selects in argv, claude by default, and the
+/** Returns the agent --agent selects in argv, codex by default, and the
  * other arguments. Those after -- are left alone. Raises for an agent it
  * doesn't know. */
 export function parseAgent(argv: string[]): { agent: Agent; argv: string[] } {
-  let agent: string = "claude";
+  let agent: string = AGENTS[0];
   const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--") {

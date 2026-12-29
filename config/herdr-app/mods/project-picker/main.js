@@ -13,7 +13,7 @@ import { hint, ownAgent, spans, visible, words } from "./rows.js";
 // herdr-project-web's page, which listens only on this machine.
 const SERVER = "http://127.0.0.1:9000";
 // As AGENTS in herdr-project-web's launch.ts.
-const AGENTS = ["claude", "codex", "opencode"];
+const AGENTS = ["codex", "claude", "opencode"];
 // Tab and shift+Tab, as actions: as plain keys, a binding for moving focus
 // takes them before on_key_down sees them.
 const BINDINGS = [

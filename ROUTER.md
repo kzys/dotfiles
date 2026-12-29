@@ -32,7 +32,8 @@ if it isn't in your context. Call a project by its `name` and directory.
 - Which project worked on something: search all projects, closed ones
   too: memory, their `README.md` and any notes (for a pull request, both
   its URL and `repo#123`), then worktree branches, then transcripts under
-  `~/.claude/projects`. Answer with the project, the role, what is left, and whether an agent is live.
+  `~/.claude/projects` and `${CODEX_HOME:-$HOME/.codex}/sessions`. Answer with
+  the project, the role, what is left, and whether an agent is live.
 - What waits on the user: collect agents that are blocked or ended on a
   question, the user's open pull requests, worktrees with uncommitted or
   unpushed work, and what memory and the `README.md` of open projects say
