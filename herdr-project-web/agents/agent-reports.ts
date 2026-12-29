@@ -3,7 +3,7 @@
 
 import { writeFileSync } from "node:fs";
 import type { HookHandler } from "./hooks.ts";
-import { agentCommand, instructions, launchDirectory, launchScript, parseAgent, projectDir } from "./launch.ts";
+import { agentCommand, defaultAgent, instructions, launchDirectory, launchScript, parseAgent, projectDir } from "./launch.ts";
 import { percent, resumedText, sessionCwd, statusLine, usageFile } from "./report.ts";
 
 export type AgentReportsDeps = {
@@ -34,7 +34,7 @@ export class AgentReports {
    * form, what it posted, creating its project if it needs one. */
   launch(form: URLSearchParams): string {
     const { home, projectRoot, dotfiles, stateDir } = this.deps;
-    const { agent, argv } = parseAgent(form.getAll("arg"));
+    const { agent, argv } = parseAgent(form.getAll("arg"), () => defaultAgent(dotfiles));
     const now = new Date();
     const [directory, origin] = launchDirectory(form.get("cwd") ?? home, projectRoot, home, argv, now);
     const pid = Number(form.get("pid"));

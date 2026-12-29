@@ -7,11 +7,19 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 export const AGENTS = ["claude", "codex", "opencode"] as const;
 export type Agent = (typeof AGENTS)[number];
 
-/** Returns the agent --agent selects in argv, claude by default, and the
+/** Reads the shared default for new sessions and the session directory
+ * picker, which supports Claude and Codex. */
+export function defaultAgent(dotfiles: string): "claude" | "codex" {
+  const agent = readFileSync(join(dotfiles, "default-agent"), "utf8").trim();
+  if (agent !== "claude" && agent !== "codex") throw new Error(`invalid default-agent: ${agent}`);
+  return agent;
+}
+
+/** Returns the agent --agent selects in argv, or the default, and the
  * other arguments. Those after -- are left alone. Raises for an agent it
  * doesn't know. */
-export function parseAgent(argv: string[]): { agent: Agent; argv: string[] } {
-  let agent: string = "claude";
+export function parseAgent(argv: string[], getDefault: () => Agent): { agent: Agent; argv: string[] } {
+  let agent: string | undefined;
   const rest: string[] = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--") {
@@ -22,6 +30,7 @@ export function parseAgent(argv: string[]): { agent: Agent; argv: string[] } {
     else if (argv[i].startsWith("--agent=")) agent = argv[i].slice("--agent=".length);
     else rest.push(argv[i]);
   }
+  agent ??= getDefault();
   if (!AGENTS.includes(agent as Agent)) throw new Error(`no such agent: ${agent}`);
   return { agent: agent as Agent, argv: rest };
 }
