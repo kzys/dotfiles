@@ -24,8 +24,8 @@ An agent's directory is `.foreground.cwd` in `hc get <address>`, not the
 ## Questions
 
 Read the current state for every question: `hc ls --json` for live agents,
-`gh` for pull requests, and the worktrees. Claude's memory, shared by all
-projects, says what was open when it was written, so check it against
+`gh` for pull requests, and the worktrees. The memory every agent
+shares says what was open when it was written, so check it against
 those. It is in `$memory`, with `MEMORY.md` as its index: read that first
 if it isn't in your context. Call a project by its `name` and directory.
 

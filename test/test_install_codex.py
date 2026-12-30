@@ -37,15 +37,30 @@ def test_refuses_to_damage_a_multiline_value():
 
 def test_installs_new_config_and_keeps_file_permissions(tmp_path):
     home = tmp_path / 'codex'
-    install_codex.install_config(home)
+    install_codex.install_config(home, '/m')
     path = home / 'config.toml'
-    assert tomllib.loads(path.read_text()) == tomllib.loads(PREFERENCES)
+    assert tomllib.loads(path.read_text()) == {
+        **tomllib.loads(PREFERENCES), 'sandbox_workspace_write': {'writable_roots': ['/m']}}
     assert path.stat().st_mode & 0o777 == 0o600
     path.chmod(0o640)
     path.write_text('model = "example"\n')
-    install_codex.install_config(home)
+    install_codex.install_config(home, '/m')
     assert path.stat().st_mode & 0o777 == 0o640
     assert tomllib.loads(path.read_text())['model'] == 'example'
+
+
+def test_adds_a_writable_root_once():
+    current = 'model = "x"\n\n[desktop]\na = 1\n'
+    updated = install_codex.add_writable_root(current, '/m')
+    assert tomllib.loads(updated) == {**tomllib.loads(current), 'sandbox_workspace_write': {'writable_roots': ['/m']}}
+    assert install_codex.add_writable_root(updated, '/m') == updated
+    assert install_codex.add_writable_root('', '/m') == '[sandbox_workspace_write]\nwritable_roots = ["/m"]\n'
+
+
+def test_refuses_to_rewrite_other_writable_roots():
+    current = '[sandbox_workspace_write]\nwritable_roots = ["/other"]\n'
+    with pytest.raises(ValueError):
+        install_codex.add_writable_root(current, '/m')
 
 
 def test_hooks_each_event_in_place_of_the_old_hook():
