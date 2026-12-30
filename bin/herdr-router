@@ -15,8 +15,8 @@ fi
 dotfiles=$(dirname "$(dirname "$(readlink -f "$0")")")
 dir=$HOME/project/_router
 mkdir -p "$dir" && cd "$dir" || exit 1
-# Where Claude keeps the memory all projects share.
-memory=$HOME/.claude/projects/$(echo "$HOME/project" | tr / -)/memory
+# The memory all projects share, Claude's and every other agent's.
+memory=$HOME/project/_memory
 prompt=$(sed "s|\$dotfiles|$dotfiles|g; s|\$memory|$memory|g" "$dotfiles/ROUTER.md")
 # In a herdr-core terminal, mark it as the router, for whatever looks for
 # one, and pin it to the top of the Herdr app's agent lists, until the

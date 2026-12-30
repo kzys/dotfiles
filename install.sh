@@ -59,6 +59,20 @@ main() {
     if [[ ! -e "$HOME/project/.git" ]]; then
         git init --quiet "$HOME/project"
     fi
+    # Every agent shares one memory in ~/project/_memory. Claude Code finds
+    # it through autoMemoryDirectory, but sessions started in a project
+    # don't always apply that setting, so Claude's own memory path for the
+    # repository links there too.
+    mkdir -p "$HOME/project/_memory" "$HOME/project/.claude"
+    if [[ ! -e "$HOME/project/.claude/settings.json" ]]; then
+        printf '{\n  "autoMemoryDirectory": "~/project/_memory"\n}\n' >"$HOME/project/.claude/settings.json"
+    fi
+    local claude_memory
+    claude_memory="$HOME/.claude/projects/$(echo "$HOME/project" | tr / -)/memory"
+    if [[ ! -e "$claude_memory" ]]; then
+        mkdir -p "$(dirname "$claude_memory")"
+        ln -s "$HOME/project/_memory" "$claude_memory"
+    fi
     "$PWD/install-claude.py"
     if command -v codex >/dev/null; then
         "$PWD/install_codex.py"

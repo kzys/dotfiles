@@ -13,6 +13,7 @@ there:
 
 ```
 ~/project/
+├── _memory/               the memory every agent shares
 └── <date>-<id>/           this project's directory
     ├── README.md          the project, for all agents
     ├── AGENT-<role>.md    deprecated: notes from an earlier setup
@@ -35,6 +36,16 @@ Once the task is clear, grep `~/repos/kzys/LEARNINGS.md`, and
 `~/repos/<org>/LEARNINGS.md` of the GitHub organization it is about if
 there is one, for its systems and topics. Read only the `##` sections that
 match.
+
+## Memory
+
+Every agent shares one memory in `~/project/_memory`, with `MEMORY.md`
+as its index. Claude Code uses it as its own memory. Any other agent
+reads `MEMORY.md` when it starts and opens the files that matter to the
+task. It saves a memory the way Claude does: one fact per file, with
+front matter giving `name`, a one-line `description` and `metadata.type`
+(`user`, `feedback`, `project` or `reference`), and a line for it in
+`MEMORY.md`. It updates a memory rather than adding one that repeats it.
 
 ## README.md
 
@@ -112,11 +123,8 @@ can be deleted:
 1. Read every `.md` file in this directory, including any `AGENT-*.md`,
    and make sure nothing is left behind: each open item is done, or
    carried by what you close the project with.
-2. Save what a later task would need to know to your memory, unless it is
-   already there. If you have no memory, append it to
-   `~/repos/<org>/LEARNINGS.md` for the GitHub organization it is about,
-   or `~/repos/kzys/LEARNINGS.md` if it is about none. Leave out this
-   project's history.
+2. Save what a later task would need to know to memory, unless it is
+   already there. Leave out this project's history.
 3. Follow the closing rules below, if any.
 4. Offer to delete the directory, after checking that no other agent
    is live in it, and listing what else
