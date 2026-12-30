@@ -40,9 +40,10 @@ match.
 ## Memory
 
 Every agent shares one memory in `~/project/_memory`, with `MEMORY.md`
-as its index. Claude Code uses it as its own memory. Any other agent
-reads `MEMORY.md` when it starts and opens the files that matter to the
-task. It saves a memory the way Claude does: one fact per file, with
+as its index. Claude Code uses it as its own memory, except in a session
+started in a worktree, which gets one of its own. Any other agent, and
+Claude in a worktree, reads `MEMORY.md` when it starts and opens the
+files that matter to the task. It saves a memory the way Claude does: one fact per file, with
 front matter giving `name`, a one-line `description` and `metadata.type`
 (`user`, `feedback`, `project` or `reference`), and a line for it in
 `MEMORY.md`. It updates a memory rather than adding one that repeats it.

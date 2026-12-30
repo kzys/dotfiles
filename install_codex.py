@@ -40,10 +40,25 @@ def update_config(current, preferences):
     return updated
 
 
-def install_config(home):
+def add_writable_root(current, root):
+    """current with root among the sandbox's writable roots, adding the
+    sandbox_workspace_write table if it is missing. Raises ValueError if
+    the table exists without root, rather than rewriting it."""
+    table = tomllib.loads(current).get('sandbox_workspace_write')
+    if table is None:
+        return current.rstrip('\n') + ('\n\n' if current.strip() else '') + (
+            f'[sandbox_workspace_write]\nwritable_roots = [{json.dumps(root)}]\n')
+    if root in table.get('writable_roots', []):
+        return current
+    raise ValueError(f'Add {root} to sandbox_workspace_write.writable_roots in config.toml')
+
+
+def install_config(home, memory):
     path = home / 'config.toml'
     current = path.read_text() if path.exists() else ''
     updated = update_config(current, CONFIG.read_text())
+    # Codex writes only in its project, but agents share memory outside it.
+    updated = add_writable_root(updated, memory)
     if updated != current:
         home.mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode='w', dir=home, delete=False) as file:
@@ -91,7 +106,7 @@ def main():
                         help='install preferences without installing hooks')
     args = parser.parse_args()
     home = Path(os.environ.get('CODEX_HOME', str(Path.home() / '.codex'))).expanduser()
-    install_config(home)
+    install_config(home, str(Path.home() / 'project/_memory'))
     if args.config_only:
         return
     install_hooks(home)
