@@ -59,28 +59,7 @@ main() {
     if [[ ! -e "$HOME/project/.git" ]]; then
         git init --quiet "$HOME/project"
     fi
-    # Every agent shares one memory in ~/project/_memory. Claude Code honours
-    # autoMemoryDirectory in project settings only in a folder the user
-    # trusted, and a session started in a project directory may not be, so
-    # its own memory path for ~/project links there too. Neither reaches a
-    # session started in a worktree, a repository of its own.
-    local memory=$HOME/project/_memory settings=$HOME/project/.claude/settings.json
-    mkdir -p "$memory" "$(dirname "$settings")"
-    if [[ ! -e "$settings" ]]; then
-        printf '{\n  "autoMemoryDirectory": "~/project/_memory"\n}\n' >"$settings"
-    elif ! grep -q '"autoMemoryDirectory"' "$settings"; then
-        echo "install.sh: add \"autoMemoryDirectory\": \"~/project/_memory\" to $settings" >&2
-    fi
-    # Claude names a project's directory after its path, with every
-    # character other than a letter or digit as -.
-    local claude_memory
-    claude_memory="$HOME/.claude/projects/$(echo "$HOME/project" | sed 's/[^A-Za-z0-9]/-/g')/memory"
-    if [[ ! -e "$claude_memory" && ! -L "$claude_memory" ]]; then
-        mkdir -p "$(dirname "$claude_memory")"
-        ln -s "$memory" "$claude_memory"
-    elif [[ "$(readlink "$claude_memory")" != "$memory" ]]; then
-        echo "install.sh: move $claude_memory into $memory and link it there (see 2027.md)" >&2
-    fi
+    mkdir -p "$HOME/project/_memory"
     "$PWD/install-claude.py"
     if command -v codex >/dev/null; then
         "$PWD/install_codex.py"
