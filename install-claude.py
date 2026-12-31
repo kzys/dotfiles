@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Point Claude Code's status line at bin/claude-statusline and its
-hooks at bin/agent-hook, set its output style, and drop entries for
-deleted directories from ~/.claude.json.
+hooks at bin/agent-hook, set its output style and shared memory, and
+drop entries for deleted directories from ~/.claude.json.
 
 ~/.claude/settings.json also holds settings Claude Code writes itself, so
 it can't be a symlink into this repository like the other config files.
@@ -150,14 +150,20 @@ def save(path, data):
     os.replace(tmp, path)
 
 
-def main():
+def install_settings():
+    """Merge the dotfiles preferences into Claude Code's user settings."""
     settings = load(SETTINGS)
     try:
         updated = add_output_style(add_hooks(update(settings, str(STATUSLINE)), str(HOOK)))
     except ValueError as e:
         sys.exit(f'{SETTINGS}: {e}')
+    updated['autoMemoryDirectory'] = '~/project/_memory'
     if updated != settings:
         save(SETTINGS, updated)
+
+
+def main():
+    install_settings()
 
     # Claude Code rewrites this file while it runs, so read it as late
     # and write it as soon as possible. Pruning is only cleanup, so a
