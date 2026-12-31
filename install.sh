@@ -56,9 +56,6 @@ main() {
     # the root of the Git repository it starts in, so it misses this in a
     # worktree or a project with a repository of its own.
     link "$PWD/PROJECT.md" "$HOME/project/AGENTS.md"
-    if [[ ! -e "$HOME/project/.git" ]]; then
-        git init --quiet "$HOME/project"
-    fi
     mkdir -p "$HOME/project/_memory"
     "$PWD/install-claude.py"
     if command -v codex >/dev/null; then
