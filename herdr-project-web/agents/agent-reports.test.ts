@@ -37,7 +37,7 @@ test("labels a Codex session's terminal as it starts and with its messages", asy
   const launch = (terminal: string, ...args: string[]) =>
     reports.launch(new URLSearchParams([["cwd", project], ["pid", "1"], ["terminal", terminal], ...args.map((a) => ["arg", a])]));
   launch("t1", "--agent", "codex", "--resume", "c1");
-  assert.match(launch("t2"), /exec 'codex' '--no-daemon'/);
+  assert.match(launch("t2"), /exec 'codex' '--sandbox' 'workspace-write'/);
   launch("", "--agent", "codex");
   assert.match(launch("t3", "--agent", "claude", "--resume", "s1"), /exec 'claude'/);
   writeFileSync(join(root, "default-agent"), "claude\n");
