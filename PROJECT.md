@@ -129,6 +129,10 @@ can be deleted:
 4. Offer to delete the directory, after checking that no other agent
    is live in it, and listing what else
    it holds, such as scripts, logs and data. Delete it only if the user
-   agrees. Remove its git worktrees first with `git worktree remove`,
-   never with `--force`: if one has uncommitted changes or a branch that
-   isn't pushed, stop and tell the user.
+   agrees. Check all worktrees first. If one has uncommitted changes or a
+   branch that isn't pushed, stop and tell the user. Once those checks pass,
+   archive every unarchived Codex user session for the project directory and
+   its worktrees with `codex archive <session-id>`. This keeps the transcripts
+   and clears the project from the active list in mobile Codex. Remove the
+   worktrees with `git worktree remove` before deleting the project directory.
+   Never use `--force`.
