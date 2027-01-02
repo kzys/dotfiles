@@ -20,23 +20,86 @@ HOOK = Path(__file__).resolve().parent / 'bin/agent-hook'
 CONFIG = Path(__file__).resolve().parent / 'codex/config.toml'
 
 
+def open_agents_edits(current, had_binding):
+    """Yield possible text edits for the global open_agents binding."""
+    if had_binding:
+        assignment = r"""(open_agents|"(?:[^"\\\n]|\\.)*"|'open_agents')[ \t]*=[ \t]*"""
+        for binding in re.finditer(assignment, current):
+            try:
+                if 'open_agents' not in tomllib.loads(binding[1] + ' = []'):
+                    continue
+            except tomllib.TOMLDecodeError:
+                continue
+            start = binding.end()
+            # Let TOML decide which delimiter ends the value.
+            for boundary in re.finditer(r'[,}#\n]|$', current[start:]):
+                value = current[start:start + boundary.start()].rstrip(' \t')
+                try:
+                    tomllib.loads('binding = ' + value)
+                except tomllib.TOMLDecodeError:
+                    continue
+                yield current[:start] + '[]' + current[start + len(value):]
+                break
+        return
+
+    yield current.rstrip('\n') + ('\n\n' if current.strip() else '') + (
+        '[tui.keymap.global]\nopen_agents = []\n')
+    keys = ('open_agents', 'global.open_agents', 'keymap.global.open_agents',
+            'tui.keymap.global.open_agents')
+    yield keys[-1] + ' = []\n' + current
+    for header in re.finditer(r'^[ \t]*\[[^\n]+\][ \t]*(?:#.*)?$', current, re.MULTILINE):
+        end = header.end()
+        for key in keys[:-1]:
+            yield current[:end] + f'\n{key} = []' + (current[end:] or '\n')
+    for table in re.finditer(r'\{[ \t]*', current):
+        end = table.end()
+        separator = '' if current[end:end + 1] == '}' else ', '
+        for key in keys:
+            yield current[:end] + f'{key} = []{separator}' + current[end:]
+
+
+def merge_open_agents(current, expected, had_binding):
+    """Apply the text edit that changes only the global open_agents binding."""
+    for candidate in open_agents_edits(current, had_binding):
+        try:
+            if tomllib.loads(candidate) == expected:
+                return candidate
+        except tomllib.TOMLDecodeError:
+            continue
+    raise ValueError('Cannot merge tui.keymap.global.open_agents without changing other settings')
+
+
 def update_config(current, preferences):
-    """Merge top-level string preferences while preserving other TOML text."""
-    settings = tomllib.loads(current)
+    """Merge installer preferences while preserving other TOML text."""
+    expected = tomllib.loads(current)
     desired = tomllib.loads(preferences)
+    tui = desired.pop('tui', None)
     if any(not isinstance(value, str) for value in desired.values()):
-        raise ValueError('Codex preferences must be top-level strings')
-    if all(settings.get(key) == value for key, value in desired.items()):
-        return current
-    table = re.search(r'^\s*\[', current, re.MULTILINE)
-    boundary = table.start() if table else len(current)
-    root, tables = current[:boundary], current[boundary:]
-    for key in desired:
-        root = re.sub(r'^[ \t]*' + re.escape(key) + r'[ \t]*=.*(?:\n|$)',
-                      '', root, flags=re.MULTILINE)
-    updated = preferences.rstrip() + '\n\n' + root + tables
-    if tomllib.loads(updated) != {**settings, **desired}:
-        raise ValueError('Cannot merge Codex preferences without changing other settings')
+        raise ValueError('Codex root preferences must be strings')
+    if tui is not None and tui != {'keymap': {'global': {'open_agents': []}}}:
+        raise ValueError('Unsupported Codex TUI preferences')
+
+    updated = current
+    if any(expected.get(key) != value for key, value in desired.items()):
+        table = re.search(r'^\s*\[', current, re.MULTILINE)
+        boundary = table.start() if table else len(current)
+        root, tables = current[:boundary], current[boundary:]
+        for key in desired:
+            root = re.sub(r'^[ \t]*' + re.escape(key) + r'[ \t]*=.*(?:\n|$)',
+                          '', root, flags=re.MULTILINE)
+        assignments = '\n'.join(f'{key} = {json.dumps(value, ensure_ascii=False)}'
+                                for key, value in desired.items())
+        updated = assignments + '\n\n' + root + tables
+        expected.update(desired)
+        if tomllib.loads(updated) != expected:
+            raise ValueError('Cannot merge Codex root preferences without changing other settings')
+
+    if tui is not None:
+        bindings = expected.setdefault('tui', {}).setdefault('keymap', {}).setdefault('global', {})
+        if bindings.get('open_agents') != []:
+            had_binding = 'open_agents' in bindings
+            bindings['open_agents'] = []
+            updated = merge_open_agents(updated, expected, had_binding)
     return updated
 
 
